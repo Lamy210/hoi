@@ -5,6 +5,8 @@
 - [ ] 2.1 core/state.ts・scenario/build.ts に排他正本/IDの契約を定義、初期化・二重計上テスト。
 - [ ] 2.2 core/scheduler.ts をフェーズ化、日次/週次/月次と同時戦闘の順序テスト。
 - [ ] 2.3 save/serialize.ts・worker.ts 新形式の原子保存/旧形式拒否/再開hash一致テスト。
+- [x] 3.0a core/market.ts・systems/economy.ts: 共通価格・支払上限・実数量決済・装備輸入注文・集約走査を接続し単体/実ゲーム統合テストを追加（実行未確認）。
+- [x] 3.0b CI: check/spec-design に新Changeのstrict validationを追加（実行未確認）。
 - [ ] 3.1 economy の採掘/在庫/日次需給/整数通貨台帳、資源・資金保存テスト。
 - [ ] 3.2 貿易・海上輸送・禁輸・escrow、重複予約と輸送ロス回帰。
 - [ ] 3.3 財政・税・賃金・国債・債務再編、債権債務一致テスト。

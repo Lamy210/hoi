@@ -1,0 +1,59 @@
+import {describe,it,expect} from 'vitest';
+import {createTestEngine} from '../helpers';
+import {controlledPopulation,FOOD_DEMAND_PER_POP,tickTrade,updatePrices} from '../../src/engine/systems/economy';
+
+describe('実ゲーム市場の統合ルール',()=>{
+  it('資金不足でも実約定量だけを移し、資金と食料を保存する',async()=>{
+    const e=await createTestEngine(),w=e.world;
+    const a=w.countries.id.indexOf('JPN'),b=w.countries.id.indexOf('KOR');
+    w.wars=[];w.treaties=[];
+    for(let c=0;c<w.countries.count;c++){
+      w.countries.alive[c]=c===a||c===b;
+      w.foodStock[c]=controlledPopulation(w,c)*FOOD_DEMAND_PER_POP*10;
+      w.treasury[c]=0;
+      w.prices[2][c]=1;
+      w.countries.infEquipmentStock[c]=0;
+      w.countries.artEquipmentStock[c]=0;
+    }
+    w.modelStock=[];
+    w.foodStock[a]+=100;
+    w.foodStock[b]-=100;
+    w.treasury[b]=5;
+    const before=[w.foodStock[a],w.foodStock[b]];
+    tickTrade(w);
+    expect(w.foodStock[a]).toBeCloseTo(before[0]-5);
+    expect(w.foodStock[b]).toBeCloseTo(before[1]+5);
+    expect(w.treasury[a]).toBe(5);
+    expect(w.treasury[b]).toBe(0);
+  });
+  it('協定と複数買手でも売注文を二重使用しない',async()=>{
+    const e=await createTestEngine(),w=e.world;
+    const a=w.countries.id.indexOf('JPN'),b=w.countries.id.indexOf('KOR'),c=w.countries.id.indexOf('PRK');
+    w.wars=[];w.treaties=[b,c].map((buyer,i)=>({id:i+1,type:'trade',a:Math.min(a,buyer),b:Math.max(a,buyer),startTick:0,expiryTick:-1,status:'active',proposer:a}));
+    for(let i=0;i<w.countries.count;i++){
+      w.countries.alive[i]=[a,b,c].includes(i);
+      w.foodStock[i]=controlledPopulation(w,i)*FOOD_DEMAND_PER_POP*10;
+      w.prices[2][i]=1;
+      w.treasury[i]=0;
+      w.countries.infEquipmentStock[i]=0;
+      w.countries.artEquipmentStock[i]=0;
+    }
+    w.modelStock=[];
+    w.foodStock[a]+=100;
+    w.foodStock[b]-=100;w.foodStock[c]-=100;
+    w.treasury[b]=1000;w.treasury[c]=1000;
+    const before=w.foodStock[a],sum=w.foodStock.reduce((x,y)=>x+y,0);
+    tickTrade(w);
+    expect(before-w.foodStock[a]).toBeCloseTo(45);
+    expect(w.foodStock.reduce((x,y)=>x+y,0)).toBeCloseTo(sum);
+    expect(w.treasury[a]).toBeCloseTo(45);
+  });
+  it('供給不能な軍需品の価格が上がる',async()=>{
+    const e=await createTestEngine(),w=e.world;
+    const c=w.units.find(u=>!u.destroyed)!.owner;
+    w.countries.milFactories[c]=0;
+    w.prices[0][c]=1;
+    updatePrices(w);
+    expect(w.prices[0][c]).toBe(2.5);
+  });
+});

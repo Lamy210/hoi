@@ -1,3 +1,4 @@
+import { affordableTrade, smoothedPrice } from '../core/market';
 /** Pure, deterministic rules for integrated grand strategy.
  * The values are balancing hypotheses; old game engine rules are not reused.
  */
@@ -42,19 +43,13 @@ export function allocatedResearch(totalRP:number,weights:readonly number[],slots
   return weights.map((_,i)=>i<slots&&sum>0?totalRP*eligible[i]/sum:0);
 }
 export function nextPrice(q:Quote,alpha=0.2):number{
-  if(q.basePrice<=0||q.price<=0||!Number.isFinite(alpha)||alpha<0||alpha>1)throw new RangeError('price/alpha');
-  const target=q.basePrice*clamp(Math.sqrt((nonnegative(q.demand)+0.01)/(nonnegative(q.supply)+0.01)),0.25,4);
-  return clamp((1-alpha)*q.price+alpha*target,q.basePrice*0.25,q.basePrice*4);
+  return smoothedPrice(q.basePrice,q.price,q.demand,q.supply,alpha,0.01);
 }
 export interface TradeResult {quantity:number;paid:number;buyerCash:number;sellerCash:number;buyerStock:number;sellerStock:number;}
 export function settleTrade(qty:number,price:number,buyerCash:number,sellerCash:number,buyerStock:number,sellerStock:number):TradeResult{
   for(const v of [qty,price,buyerCash,sellerCash,buyerStock,sellerStock])nonnegative(v);
   if(price<=0)throw new RangeError('trade price');
-  // Never round an unaffordable order up. Check the actual multiplication as well.
-  let quantity=Math.max(0,Math.min(Math.floor(qty),Math.floor(sellerStock),Math.floor(buyerCash/price)));
-  if(!Number.isSafeInteger(quantity))throw new RangeError('trade quantity outside safe integer range');
-  if(quantity*price>buyerCash)quantity=Math.max(0,quantity-1);
-  const paid=quantity*price;
+  const {quantity,paid}=affordableTrade(qty,sellerStock,buyerCash,price,true);
   if(paid>buyerCash||!Number.isFinite(sellerCash+paid)||!Number.isFinite(buyerStock+quantity))throw new RangeError('trade settlement overflow');
   return {quantity,paid,buyerCash:buyerCash-paid,sellerCash:sellerCash+paid,buyerStock:buyerStock+quantity,sellerStock:sellerStock-quantity};
 }
