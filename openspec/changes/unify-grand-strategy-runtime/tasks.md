@@ -10,12 +10,15 @@
 - [ ] 3.1 economy の採掘/在庫/日次需給/整数通貨台帳、資源・資金保存テスト。
 - [ ] 3.2 貿易・海上輸送・禁輸・escrow、重複予約と輸送ロス回帰。
 - [ ] 3.3 財政・税・賃金・国債・債務再編、債権債務一致テスト。
+- [x] 3.4a systems/population.ts・production.ts: 自然補充の単一化、配備/訓練予約・占領による未配備上限、労働力診断を追加。live-manpower-budget.test.ts で境界検証（CI未確認）。
+- [ ] 3.4b 命令実行直前の徴兵上限、復員・戦死/負傷、整数の地域POP台帳を実装し旧集計をprojection化。
 - [ ] 3.4 population の地域POP・動員/復員/教育、回復と人口保存テスト。
 - [ ] 4.1 politics の政体/政党/議席/連立・選挙、議席保存と支持率テスト。
 - [ ] 4.2 閣僚・利益集団・政治危機・国号/旗、ID保持・危機再発防止テスト。
 - [ ] 4.3 focus/spirits のDAG・排他・modifier、冪等性テスト。
 - [ ] 5.1 construction の民需容量・修理・資材予約、二重支出回帰。
 - [ ] 5.2 production の工場・WIP・効率・資源台帳、型番切替保存則。
+- [x] 5.3a systems/research.ts: 日次RPの均等配分を実装。live-research-budget.test.ts で1枠と2枠の総量を比較（CI未確認）。
 - [ ] 5.3 strategy/designer と research の本番接続、装備凍結/研究RP/MIOテスト。
 - [ ] 6.1 logistics の地域索引・燃料・容量配賦、容量超過/dirtyテスト。
 - [ ] 6.2 fronts/garrisons のコマンド橋渡し、手動優先・上限・経路失効テスト。

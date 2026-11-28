@@ -55,8 +55,10 @@ export function registerResearchSystem(): void {
       for (let c = 0; c < w.countries.count; c++) {
         if (!w.countries.alive[c]) continue;
         const st = w.research[c];
-        const rp = researchPointsPerDay(w, c);
-        for (const act of st.active) {
+        // 国全体のRPを研究枠間で均等配分。完了で余った当日RPは再配分しない。
+        const eligible = st.active.filter(act => packTechs.some(t => t.id === act.id));
+        const rp = researchPointsPerDay(w, c) / Math.max(1, eligible.length);
+        for (const act of eligible) {
           const def = packTechs.find((t) => t.id === act.id);
           if (!def) continue;
           act.progress += rp / researchEraPenalty(currentYear, def.year);

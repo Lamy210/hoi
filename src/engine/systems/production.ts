@@ -13,7 +13,8 @@ import { adjustWarehouse, creditModelWarehouse } from './modelWarehouse';
 
 export const EQUIPMENT_PER_FACTORY_DAY = 2; // 歩兵装備（配分1.0時）
 export const ART_PER_FACTORY_DAY = 1.2; // 火砲（配分1.0時）
-export const MANPOWER_RATE_MONTHLY = 0.0005; // 人口×0.05%/月
+// 既存importの互換用。自然補充の実装と係数の正本はpopulation.ts。
+export { MANPOWER_RATE_MONTHLY } from './population';
 export const MAX_ART_SHARE = 0.5;
 
 export function aiEquipmentBonus(w: WorldState, country: number): number {
@@ -91,7 +92,6 @@ export function registerProductionSystem(): void {
             original.efficiency=efficiencyAfterDay(original.efficiency,allocated.allocatedFactories);
           }
         }
-        w.countries.manpowerPool[c] += (w.countries.population[c] * MANPOWER_RATE_MONTHLY) / w.daysPerMonth;
       }
     },
   });
