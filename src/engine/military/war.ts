@@ -28,15 +28,18 @@ export function startWar(w: WorldState, aggressor: number, defender: number, cb:
   return war;
 }
 
-export function endWar(w: WorldState, war: War, mode: 'white' | 'demand' | 'victory' = 'white', demands: number[] = []): void {
+export function endWar(w: WorldState, war: War, mode: 'white' | 'demand' | 'victory' = 'white', demands: number[] = [], proposer = war.offeredBy >= 0 ? war.offeredBy : war.aggressor): void {
+  // Validate the complete explicit offer before any mutation. Empty legacy
+  // demand/victory modes retain their existing behavior.
+  const explicit = mode === 'demand' && demands.length > 0;
+  const validated = explicit ? validateDemands(w, war, proposer, demands) : null;
+  if (validated && validated.invalid.length > 0) throw new RangeError('invalidDemand:' + validated.invalid.join(','));
+  const demanded = validated ? new Set(validated.valid) : null;
   war.status = 'ended';
   war.endTick = w.tick;
   // Stop queued front automation across peace/redeclaration; explicitly resume a new plan.
   for (const f of w.fronts) if ((f.owner===war.aggressor&&f.enemy===war.defender)||(f.owner===war.defender&&f.enemy===war.aggressor)) { f.paused=true; if ((f.revision??1)<Number.MAX_SAFE_INTEGER) f.revision=(f.revision??1)+1; }
   const pair = [war.aggressor, war.defender];
-  const demanded = mode === 'demand' && demands.length > 0
-    ? new Set(validateDemands(w, war, war.offeredBy >= 0 ? war.offeredBy : war.aggressor, demands).valid)
-    : null;
   for (let p = 0; p < w.prov.count; p++) {
     const owner = w.prov.owner[p];
     const ctrl = w.prov.controller[p];
@@ -48,9 +51,10 @@ export function endWar(w: WorldState, war: War, mode: 'white' | 'demand' | 'vict
       w.occupancyTimer[p] = 0;
       w.occupierCandidate[p] = -1;
     } else if (demanded !== null) {
-      // 部分割譲（demand+demands）: 要求州のみ領有移転、其余は現状講和で解放
-      if (demanded.has(p)) {
-        w.prov.owner[p] = ctrl;
+      // 明示要求のうち提案者が支配する相手領だけ割譲。
+      // 提案者領の返還は所有権を維持し、支配を戻す。
+      if (demanded.has(p) && ctrl === proposer) {
+        w.prov.owner[p] = proposer;
         w.occupancyTimer[p] = 0;
         w.occupierCandidate[p] = -1;
       } else {

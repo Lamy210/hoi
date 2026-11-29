@@ -1264,6 +1264,7 @@ export function registerAllCommands(): void {
       if (war.aggressor !== country && war.defender !== country) return 'notParticipant';
       if (war.status === 'peaceOffered') return 'alreadyOffered';
       // 講和要求（phase4-peace-conference）: 占領現状に整合する州のみ
+      if (p.demands !== undefined && !Array.isArray(p.demands)) return 'badParams';
       if (Array.isArray(p.demands)) {
         for (const d of p.demands as number[]) {
           if (!Number.isInteger(d) || d < 0 || d >= w.prov.count) return 'badParams';
@@ -1300,7 +1301,7 @@ export function registerAllCommands(): void {
           logDiplomacyDecision(w, other, 'peace-demand', options, [1, -1],
             decision.accept ? 'accept' : 'decline', decision.reason);
           if (decision.accept) {
-            endWar(w, war, 'demand', demands);
+            endWar(w, war, 'demand', demands, country);
             addAlert(w, { kind: 'peaceAccepted', priority: 6, msgKey: 'alert.peaceAccepted', params: { war: String(war.id), type: 'demand', demands: String(demands.length) } });
           } else {
             addAlert(w, { kind: 'peaceDeclined', priority: 4, msgKey: 'alert.peaceDeclined', params: { from: nameOf(other) }, actor: other });
@@ -1333,6 +1334,11 @@ export function registerAllCommands(): void {
       if (country === null) return 'badIssuer';
       if (war.offeredBy === country) return 'ownOffer';
       if (war.aggressor !== country && war.defender !== country) return 'notParticipant';
+      const demands = war.offerDemands ?? [];
+      if (war.offerType === 'demand' && demands.length > 0) {
+        const { invalid } = validateDemands(w, war, war.offeredBy, demands);
+        if (invalid.length > 0) return 'invalidDemand:' + invalid.join(',');
+      }
       return null;
     },
     apply(w, p) {
