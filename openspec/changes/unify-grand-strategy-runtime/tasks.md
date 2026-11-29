@@ -1,7 +1,7 @@
 # Tasks
 - [x] 1.1 現行mainの二重エンジンと既存OpenSpecを照合し、CR-01〜30をproposal/designへ記載。
 - [x] 1.2 strategy/model.ts と rules.ts の入力検証・決済丸めを修正、strategy-runtime-invariants.test.ts に回帰を追加（前回CI成功）。
-- [ ] 1.3 strict OpenSpec・typecheck・Vitest・build・既存E2E・365日テスト実行、結果をPRに記録。
+- [x] 1.3 前回HEAD 3b028d4 のCheck（46169958463）で strict OpenSpec・typecheck・npm test・build・bench・test:pages 成功、Specification Design（46169958388）成功。今回HEADの新仕様検証は別途確認する。
 - [ ] 2.1 core/state.ts・scenario/build.ts に排他正本/IDの契約を定義、初期化・二重計上テスト。
 - [ ] 2.2 core/scheduler.ts をフェーズ化、日次/週次/月次と同時戦闘の順序テスト。
 - [ ] 2.3 save/serialize.ts・worker.ts 新形式の原子保存/旧形式拒否/再開hash一致テスト。

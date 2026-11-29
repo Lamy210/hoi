@@ -25,17 +25,17 @@ UI: 国政ダッシュボード、選挙/議席、連立、閣僚、利益集団
 ## POP — 人口・労働・動員
 | モデル | 必須属性 |
 |---|---|
-| PopCohort | provinceId, citizenshipId, ageBand, occupation, status, count, literacyBand |
+| PopCohort | provinceId, citizenshipId, ageBand, occupation, status, residenceStatus, literacyBand, count |
 | PersonnelReservation | id, countryId, holderType, holderId, cohortAllocations, state |
 | EducationOrder | id, provinceId, targetOccupation, reservedCohorts, seatCount, cost, completionTick |
 | LaborAllocation | buildingId, occupation, assignedCount, snapshotTick |
 | PopulationEvent | id, tick, reason, fromKey, toKey, count |
 
-年齢は0..14、15..64、65+。職業は農業、採掘、工業、建設、サービス、研究、行政、その他、未就業。兵員statusは民間、動員未配備、訓練、現役、駐屯、療養、捕虜、予備役とし、職業とは独立する。難民は所在地の移動と居住状態で表現し、世界人口を増やさない。子供・高齢者は初期ルールで動員/一般労働不可。職業は能力/技能の区分、statusは現在の拘束状態であり、非民間の元職業を保持しても同日の労働に算入しない。
+年齢は0..14、15..64、65+。職業は農業、採掘、工業、建設、サービス、研究、行政、その他、未就業。兵員statusは民間、動員未配備、訓練、現役、駐屯、療養、捕虜、予備役とし、職業とは独立する。難民は所在地の移動と居住状態（resident/displaced）で表現し、居住状態もcohortKeyの構成要素とする。世界人口を増やさない。子供・高齢者は初期ルールで動員/一般労働不可。職業は能力/技能の区分、statusは現在の拘束状態であり、非民間の元職業を保持しても同日の労働に算入しない。
 
 人口の帰属: 居住人口=所在地別、国民=国籍別、法的領土人口=owner別、支配人口=controller別。税・労働・徴兵にはそれぞれの適格ルールを用い混同しない。国籍と支配の一致する適格成人を動員候補とし、動員率は現行総人口率1/2/5%を移行時の調整基準とするが、新成人分母の係数は別途校正する。既動員人員（available/training/deployed/garrison/recovering/captive）は新規徴兵上限から控除。予備役は民間就業可で、再動員時に排他予約。既に動員された兵員の配置/補充は新規動員ではないため、法律・占領で新規徴兵が止まっても利用権が残る場合に限り移管可。暫定実装のpool縮小と統合世代の返却イベントを区別する。撤回時は元のcohortに戻す。復員、戦死、負傷、捕虜解放は原因別に記録する。捕虜は保有側の徴兵/自由労働に算入しない。死亡時は関連予約数量も同時減算。戦闘の実数期待損耗は整数端数残差を保存し、実損失を確定する。
 
-労働割当: 食料/基礎インフラ→軍務予約→ユーザー優先度付き職場（同優先度ID順）という初期案。民間職場のallocated<=eligible; 工場稼働率=min(1, assigned/needed)（needed=0なら1）。就業者を他職場で重複利用しない。教育は教育席・授業料・時間を要し、修了者のみ技能変換。月次出生・自然死・高齢化の丸め残差を保存。移住は隣接/合法経路と受入上限、治安・実質賃金・生活水準差で評価し、1月あたり適格人口の1%を初期上限。捕虜・現役等は自由移住しない。
+労働割当: 既に確定した軍務/教育予約をまず除外し、残る就業可能者を食料/基礎インフラ→ユーザー優先度付き職場（同優先度ID順）に割り当てる初期案。新規動員は保護対象の基礎労働者を除外し、許可された政策による解除のみ可能。民間職場のallocated<=eligible; 工場稼働率=min(1, assigned/needed)（needed=0なら1）。就業者を他職場で重複利用しない。教育は教育席・授業料・時間を要し、修了者のみ技能変換。月次出生・自然死・高齢化の丸め残差を保存。移住は隣接/合法経路と受入上限、治安・実質賃金・生活水準差で評価し、1月あたり適格人口の1%を初期上限。捕虜・現役等は自由移住しない。
 コマンド: setMobilizationPolicy, reservePersonnel, cancelTraining, demobilizeUnit, setLaborPriority, startEducation, setMigrationPolicy。内部move/deathイベントは外部コマンドから直接発行不可。
 UI: 州/国の人口ピラミッド、階級/職業、識字、失業、動員/損耗、移住、教育、不足診断。テストPOP-01 整数総和、02 同日二重予約、03 占領/法改定、04 死亡と療養、05 取消/配備/復員、06 労働排他、07 移住/教育。
 
@@ -43,13 +43,13 @@ UI: 州/国の人口ピラミッド、階級/職業、識字、失業、動員/�
 Account(id, countryId, ownerType, balanceMinor), LedgerEntry(id, tick, debitAccountId, creditAccountId, amountMinor, sourceId), Debt(id, debtorAccountId, creditorAccountId, principalMinor, annualRateBps, dueTick, status), GoodDef(id, unit, quantum, basePriceMinor, category, recipeIds), MarketQuote(marketId, goodId, priceMinor, priorOffer, priorDemand), Order(id, buyer/seller, limitPrice, requested, reserved, priority, status), Shipment(id, orderId, routeId, quantity, escrow, departureTick, arrivalTick, lossQty, status)。
 現金は国庫・国別家計・企業・金融債権者・escrow間の移転のみ。初期シナリオ総額を固定、通貨発行は別拡張。税額=floor(課税対象実現所得×税率)、給与=実就業賃金、政府支出は承認予算・国庫の小さい方。税率は0..0.5を暫定維持。徴税と購入を同じ台帳で区別し、生活水準は前日確定収入を参照。債務元本は貸し手現金を原資とし、債権者/債務者で同額。利息=元本×年率×経過日/年日数、整数残差保存。返済不足はarrears、再編は双方の元本を書き換える明示イベント（現金生成なし）。債務上限/信用評価はpackの比率、初期国庫赤字は自動借入しない。
 
-市場: regionalMarketはアクセス可能な地域集合。輸入輸出の注文価格が交差するペアのみ、価格→priority→ID順で照合。注文/在庫/現金/輸送のminで数量を決める。単価は両指値の中点を量子に丸めるが売手下限・買手上限内。価格×数量の最小通貨丸めは一回だけ、0円決済禁止。escrowは買手→予約口座、在庫はavailable→reserved→inTransit。到着時に実着荷量分を売手に決済、失われた分は買手へ返金（初期リスク負担ルール、保険は別拡張）。出荷前取消は在庫と全escrowを返却、輸送中は強制取消ではなく配送/転送/損失で終端。禁輸・開戦・経路喪失時は未出荷停止、輸送中は合法港へ退避または損失。関税は独立会計記帳、輸入数量を増やさない。価格平滑化はdesignの0.2、上下限0.25..4、無活動は維持。食料・消費財の需要は人口、産業中間財はレシピ、燃料/軍需は予約需求。充足率=実消費/要求、要求0はN/A。GDPは付加価値の期間合計、CPIは固定基準バスケット、月次実質成長は基準実質GDP比。生活水準の暫定重み: 食料0.4、消費財0.25、実質所得0.25、住宅/サービス0.1（各0..1）。未実装要素を満額と偽らずN/Aを表示、既存モードと区別。
+市場: regionalMarketはアクセス可能な地域集合。輸入輸出の注文価格が交差するペアのみ、価格→priority→ID順で照合。注文/在庫/現金/輸送のminで数量を決める。単価は両指値の中点を量子に丸めるが売手下限・買手上限内。価格×数量の最小通貨丸めは一回だけ、0円決済禁止。escrowは買手→予約口座、在庫はavailable→reserved→inTransit。到着時に実着荷量分を売手に決済、失われた分は買手へ返金（初期リスク負担ルール、保険は別拡張）。出荷前取消は在庫と全escrowを返却、輸送中は強制取消ではなく配送/転送/損失で終端。禁輸・開戦・経路喪失時は未出荷停止、輸送中は合法港へ退避または損失。関税は独立会計記帳、輸入数量を増やさない。価格平滑化はdesignの0.2、上下限0.25..4、無活動は維持。食料・消費財の需要は人口、産業中間財はレシピ、燃料/軍需は予約需要。充足率=実消費/要求、要求0はN/A。GDPは付加価値の期間合計、CPIは固定基準バスケット、月次実質成長は基準実質GDP比。生活水準の暫定重み: 食料0.4、消費財0.25、実質所得0.25、住宅/サービス0.1（各0..1）。未実装要素を満額と偽らずN/Aを表示、既存モードと区別。
 
 コマンド: setTaxRate, setBudgetShare, issueDebt, repayDebt, restructureDebt, submitTradeOrder, cancelTradeOrder, setTariff, setEmbargo, setStockpileTarget。税率/配分/権限/残高を検証。UI: 予算、日次月次収支、債務期限、財別供給/需要/在庫/輸送、価格推移、取引不足理由、GDP/CPI/生活水準。テストECO-01 現金保存、02 元本と利息、03 二重注文/部分着荷、04 禁輸/輸送損失、05 価格ゼロ境界、06 GDP中間財除外。
 
 ## IND — 工業・建設・資源
 Building(id, provinceId, typeId, ownerId, operatorId, level, damage, state, laborDemand, baseIC), Deposit(id, provinceId, goodId, remaining, extractionRate, renewable), ConstructionProject(id, provinceId, type, priority, targetId, remainingIC, status), ProductionLine(id, countryId, buildingId, designRevisionId, allocatedIC, efficiency, progressWip, state), EquipmentLot(id, revisionId, quantity, holderType, holderId)。
-建物: 民需、軍需、造船、鉱山、精製、発電、鉄道、道路、港、補給拠点、空港、研究施設。初期はシナリオが有効にした種類だけ稼働する。電力なしのpackでは電力制約は非適用（N/A）。物理IC=baseIC×level×(1-damage)×laborFill×powerFill。ICは現金でなく当日作業量。建設/修理/民生はcivilICから、軍需ラインはmilICから、造船はdockICから配賦。各用途間でICを自動転換しない。優先度→ID順で配賦し未使用ICは同フェーズで一回だけ再配分、翌日繰越なし。建設資材/現金を実作業分だけ消費、完成は翌日稼働。修理は損害を下限0まで回復。資源採掘は鉱床残量と能力で上限、輸送は別予約。renewable明示時のみ地中減算なし。変換レシピはinput/output係数をpackから取得し、実稼働分の仕掛だけ記帳。
+建物: 民需、軍需、造船、鉱山、精製、発電、鉄道、道路、港、補給拠点、空港、研究施設。初期はシナリオが有効にした種類だけ稼働する。電力なしのpackでは電力制約は非適用（N/A）。物理IC=baseIC×level×(1-damage)×laborFill×powerFill。ICは現金でなく当日作業量。工場種類別の能力と操業権を先に確定する。建設/修理/民生はcivilICから、軍需ラインはmilICから、造船はdockICから配賦。各用途間でICを自動転換しない。優先度→ID順で配賦し未使用ICは同フェーズで一回だけ再配分、翌日繰越なし。建設資材/現金を実作業分だけ消費、完成は翌日稼働。修理は損害を下限0まで回復。資源採掘は鉱床残量と能力で上限、輸送は別予約。renewable明示時のみ地中減算なし。変換レシピはinput/output係数をpackから取得し、実稼働分の仕掛だけ記帳。
 
 ライン効率は0.1..0.9を初期範囲、実稼働時のみeff+=0.01×(cap-eff)×稼働比。新設0.1。共通部品比は材料原価重みの共通量/新旧合計の大きい方、旧型変更でfloor+(old-floor)×commonRatio。仕掛は旧revision専用、切替時は旧ライン完了または回収率（pack指定）で解体し残りを損失。完成数=floor(WIP/ICperItem)、資材投入済みのWIPから控除。完成品は翌日利用。倉庫から訓練、配備、輸送、損失までlot単位で追跡し、既存modelStock等のaggregateはprojection化する。
 コマンド: startConstruction, pauseConstruction, setConstructionPriority, allocateFactory, createProductionLine, switchLineRevision, pauseLine, cancelLine, setEquipmentPriority, setRepairPriority。UI: 建物/工場所在地、IC内訳、資材不足、キュー、生産効率、日次予測、型番在庫、損傷/復旧。テストIND-01 IC排他、02 資金/資材不足、03 採掘枯渇、04 WIP切替/解体、05 lot保存。

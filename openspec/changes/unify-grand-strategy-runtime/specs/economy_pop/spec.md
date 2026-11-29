@@ -53,7 +53,7 @@
 - **THEN** 訓練予約兵員として数えない
 
 ### Requirement: 地域POPの排他台帳
-整数POPをprovinceId・citizenshipId・ageBand・occupation・statusで疎集約し、各人は一つの組合せだけに含まれなければならない（SHALL）。国家人口は国籍別、地域人口は居住地別、支配人口はcontroller別の異なるprojectionとする。
+整数POPをprovinceId・citizenshipId・ageBand・occupation・status・residenceStatus・literacyBandで疎集約し、各人は一つの組合せだけに含まれなければならない（SHALL）。国家人口は国籍別、地域人口は居住地別、支配人口はcontroller別の異なるprojectionとする。
 
 #### Scenario: 地域POPの排他台帳の検証
 - **WHEN** 自国籍労働者100人が別国の地域へ移住する
@@ -61,7 +61,7 @@
 
 
 ### Requirement: 人的資源の予約と補充の検証
-動員済み人力はavailable、training、deployed、garrison、recoveringの排他状態を持ち、予約IDを介して異動させなければならない（SHALL）。命令・訓練開始・補充直前に利用可能量と新規動員権を再検証する。既動員者の超過は新規動員を停止し自動消滅させない。
+動員済み人力はavailable、training、deployed、garrison、recoveringの排他状態を持ち、予約IDを介して異動させなければならない（SHALL）。命令・訓練開始・補充直前に予約の利用権と利用可能量を再検証し、民間からの新規動員が必要な場合のみ新規動員権と法律上限を再検証する。既動員者の上限超過は新規動員を停止し自動消滅させない。
 
 #### Scenario: 人的資源の予約と補充の検証の検証
 - **WHEN** 同一未配備人力1000に対して二つの700人訓練予約が来る
