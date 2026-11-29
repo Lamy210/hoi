@@ -1,6 +1,7 @@
 // シナリオパック → WorldState 構築（scenario-system仕様の「初期状態の構築」）。
 // 参照整合を再検証し、違反は全件収集して拒否する。
 import type { Pack } from './types';
+import { scenarioFingerprint } from './loader';
 import type { WorldState } from '../core/state';
 import { TERRAIN } from '../core/state';
 import { buildAdjacency } from '../map/adjacency';
@@ -158,6 +159,7 @@ export function buildWorld(pack: Pack, opts: BuildOptions): WorldState {
     nextConstructionId: 1,
     nextTreatyId: 1,
     runtime: {
+      scenarioFingerprint: scenarioFingerprint(pack),
       eventDefs: structuredClone(pack.events ?? []),
       techDefs: structuredClone(pack.techs ?? []),
       equipmentModels: structuredClone(pack.equipmentModels ?? []),

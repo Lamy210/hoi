@@ -16,16 +16,18 @@ import type { WorldState } from '../core/state';
 import { buildAdjacency } from '../map/adjacency';
 import { recomputeSupply } from '../systems/logistics';
 import {portCapacitiesFromPack} from '../naval/portDefense';
-import { packFingerprint } from '../scenario/loader';
+import { packFingerprint, scenarioFingerprint } from '../scenario/loader';
 import type { Pack } from '../scenario/types';
 
-export const SAVE_SCHEMA_VERSION = 21;
+export const SAVE_SCHEMA_VERSION = 22;
 
 export interface SaveHeader {
   v: number;
   schema: string;
   packId: string;
   schemaFingerprint: string;
+  /** Required for v22; old saves contain only the legacy schemaFingerprint. */
+  scenarioFingerprint?: string;
   seed: number;
   tick: number;
   epochDays: number;
@@ -137,11 +139,14 @@ function packStores(w: WorldState): Record<string, unknown> {
 }
 
 export function serializeWorld(w: WorldState, pack: Pack): Uint8Array {
+  const fingerprint = scenarioFingerprint(pack);
+  if (fingerprint !== w.runtime.scenarioFingerprint) throw new Error('scenario changed since world creation');
   const header: SaveHeader = {
     v: SAVE_SCHEMA_VERSION,
     schema: 'orbis-save',
     packId: pack.manifest.id,
     schemaFingerprint: packFingerprint(pack),
+    scenarioFingerprint: fingerprint,
     seed: w.seed,
     tick: w.tick,
     epochDays: w.epochDays,
@@ -190,10 +195,14 @@ function deserializeWorldInternal(buf: Uint8Array, pack: Pack): LoadResult {
   if (!isRecord(blob)) return { world: null, violations: ['invalid save root'] };
   const h = blob.header;
   if (!isRecord(h)) return { world: null, violations: ['header missing or invalid'] };
-  if (h.v !== SAVE_SCHEMA_VERSION && h.v !== 20 && h.v !== 19 && h.v !== 18 && h.v !== 17 && h.v !== 16 && h.v !== 15 && h.v !== 14 && h.v !== 13 && h.v !== 12 && h.v !== 11 && h.v !== 10 && h.v !== 9 && h.v !== 8 && h.v !== 7 && h.v !== 6 && h.v !== 5 && h.v !== 4) violations.push('unsupported save version: ' + h.v);
+  if (h.v !== SAVE_SCHEMA_VERSION && h.v !== 21 && h.v !== 20 && h.v !== 19 && h.v !== 18 && h.v !== 17 && h.v !== 16 && h.v !== 15 && h.v !== 14 && h.v !== 13 && h.v !== 12 && h.v !== 11 && h.v !== 10 && h.v !== 9 && h.v !== 8 && h.v !== 7 && h.v !== 6 && h.v !== 5 && h.v !== 4) violations.push('unsupported save version: ' + h.v);
   if (h.schema !== 'orbis-save') violations.push('unknown schema: ' + h.schema);
   if (h.packId !== pack.manifest.id) violations.push('pack mismatch: ' + h.packId + ' != ' + pack.manifest.id);
-  if (h.schemaFingerprint !== packFingerprint(pack)) violations.push('pack content changed since save');
+  const fingerprint = scenarioFingerprint(pack);
+  // v22 uses canonical content, not legacy key-order-sensitive maritime JSON.
+  if (h.v >= 22) {
+    if (h.scenarioFingerprint !== fingerprint) violations.push('scenario content changed since save');
+  } else if (h.schemaFingerprint !== packFingerprint(pack)) violations.push('pack content changed since save');
   if (h.difficulty !== 0 && h.difficulty !== 1 && h.difficulty !== 2) violations.push('difficulty out of range: ' + h.difficulty);
   if (!Number.isSafeInteger(h.tick) || h.tick < 0 || h.savedAtTick !== h.tick) violations.push('invalid header tick');
   if (!Number.isSafeInteger(h.playerCountry) || h.playerCountry < 0 || h.playerCountry >= pack.countries.length) violations.push('player country out of range');
@@ -470,6 +479,7 @@ function deserializeWorldInternal(buf: Uint8Array, pack: Pack): LoadResult {
     nextConstructionId: s.counters.nextConstructionId ?? 1,
     nextTreatyId: s.counters.nextTreatyId ?? 1,
     runtime: {
+      scenarioFingerprint: fingerprint,
       eventDefs: structuredClone(pack.events ?? []),
       techDefs: structuredClone(pack.techs ?? []),
       equipmentModels: structuredClone(pack.equipmentModels ?? []),

@@ -323,6 +323,8 @@ export interface WorldState {
   runtime: {
     /** Scenario event definitions, copied per world and restored from its pack. */
     eventDefs: readonly import('../scenario/types').EventDef[];
+    /** Identity of the scenario used to initialize this world. */
+    scenarioFingerprint: string;
     /** Scenario-local catalogs; not serialized, rebuilt from the pinned pack. */
     techDefs: readonly import('../scenario/types').TechDef[];
     equipmentModels: readonly import('../scenario/types').EquipmentModelDef[];
