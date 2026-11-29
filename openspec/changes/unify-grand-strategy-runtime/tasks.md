@@ -1,16 +1,16 @@
 # Tasks
 - [x] 1.1 現行mainの二重エンジンと既存OpenSpecを照合し、CR-01〜30をproposal/designへ記載。
-- [x] 1.2 strategy/model.ts と rules.ts の入力検証・決済丸めを修正、strategy-runtime-invariants.test.ts に回帰を追加（実行は未確認）。
+- [x] 1.2 strategy/model.ts と rules.ts の入力検証・決済丸めを修正、strategy-runtime-invariants.test.ts に回帰を追加（前回CI成功）。
 - [ ] 1.3 strict OpenSpec・typecheck・Vitest・build・既存E2E・365日テスト実行、結果をPRに記録。
 - [ ] 2.1 core/state.ts・scenario/build.ts に排他正本/IDの契約を定義、初期化・二重計上テスト。
 - [ ] 2.2 core/scheduler.ts をフェーズ化、日次/週次/月次と同時戦闘の順序テスト。
 - [ ] 2.3 save/serialize.ts・worker.ts 新形式の原子保存/旧形式拒否/再開hash一致テスト。
-- [x] 3.0a core/market.ts・systems/economy.ts: 共通価格・支払上限・実数量決済・装備輸入注文・集約走査を接続し単体/実ゲーム統合テストを追加（実行未確認）。
+- [x] 3.0a core/market.ts・systems/economy.ts: 共通価格・支払上限・実数量決済・装備輸入注文・集約走査を接続し単体/実ゲーム統合テストを追加（前回CI成功）。
 - [x] 3.0b CI: check/spec-design に新Changeのstrict validationを追加（実行未確認）。
 - [ ] 3.1 economy の採掘/在庫/日次需給/整数通貨台帳、資源・資金保存テスト。
 - [ ] 3.2 貿易・海上輸送・禁輸・escrow、重複予約と輸送ロス回帰。
 - [ ] 3.3 財政・税・賃金・国債・債務再編、債権債務一致テスト。
-- [x] 3.4a systems/population.ts・production.ts: 自然補充の単一化、配備/訓練予約・占領による未配備上限、労働力診断を追加。live-manpower-budget.test.ts で境界検証（CI未確認）。
+- [x] 3.4a systems/population.ts・production.ts: 自然補充の単一化、配備/訓練予約・占領による未配備上限、労働力診断を追加。live-manpower-budget.test.ts で境界検証（前回CI成功）。
 - [ ] 3.4b 命令実行直前の徴兵上限、復員・戦死/負傷、整数の地域POP台帳を実装し旧集計をprojection化。
 - [ ] 3.4 population の地域POP・動員/復員/教育、回復と人口保存テスト。
 - [ ] 4.1 politics の政体/政党/議席/連立・選挙、議席保存と支持率テスト。
@@ -18,7 +18,7 @@
 - [ ] 4.3 focus/spirits のDAG・排他・modifier、冪等性テスト。
 - [ ] 5.1 construction の民需容量・修理・資材予約、二重支出回帰。
 - [ ] 5.2 production の工場・WIP・効率・資源台帳、型番切替保存則。
-- [x] 5.3a systems/research.ts: 日次RPの均等配分を実装。live-research-budget.test.ts で1枠と2枠の総量を比較（CI未確認）。
+- [x] 5.3a systems/research.ts: 日次RPの均等配分を実装。live-research-budget.test.ts で1枠と2枠の総量を比較（前回CI成功）。
 - [ ] 5.3 strategy/designer と research の本番接続、装備凍結/研究RP/MIOテスト。
 - [ ] 6.1 logistics の地域索引・燃料・容量配賦、容量超過/dirtyテスト。
 - [ ] 6.2 fronts/garrisons のコマンド橋渡し、手動優先・上限・経路失効テスト。
@@ -31,3 +31,17 @@
 - [ ] 8.1 1/5/10年の平和・戦争・禁輸・総動員・空襲・破産シナリオ回帰。
 - [ ] 8.2 実シナリオ性能計測、p95/CPU/メモリ/命令予算を報告。
 - [ ] 8.3 既存OpenSpec差分の重複整理・旧正本廃止・リリース判定。未完了のままアーカイブしない。
+
+
+## 9. 詳細契約から実装へ（未完了）
+- [x] 9.0 8能力の受入要件・既存23仕様の対応表・ドメイン契約を詳細化（strict CIは今回HEADで確認する）。
+- [ ] 9.1 core/state・scheduler・command・save・worker: ドメイン所有権とatomic commit、故障注入でhash/乱数/seq不変、旧形式拒否のテスト。
+- [ ] 9.2 scenario・population: province/citizenship/age/occupation/status初期化、予約・死亡・負傷・移住・教育の整数保存テスト。3.4bと同一作業の詳細。
+- [ ] 9.3 economy・market・logistics: 会計・債務・注文・escrow・輸送状態機械、現金/物量保存と禁輸テスト。3.1〜3.3の詳細。
+- [ ] 9.4 politics・events・country: 議席配分、連立、法案、効果台帳、政変と領域移管、再送/ロードの冪等性。4.1〜4.3の詳細。
+- [ ] 9.5 production・construction・resource: 建物帰属と稼働、IC配賦、WIP、採掘・転換、資産占領の保存テスト。5.1〜5.2の詳細。
+- [ ] 9.6 research・designer・equipment: 凍結型番、設計検証、MIO支援枠、研究割当と実配備E2E。5.3の詳細。
+- [ ] 9.7 military・combat・logistics・ai: 作戦revision/権限、同時戦闘、補給予約、海空任務と爆撃のテスト。6.1〜6.4の詳細。
+- [ ] 9.8 occupation・diplomacy: 占領候補、権利移管、駐屯・抵抗、講和・解放、二重徴収拒否。6.5の詳細。
+- [ ] 9.9 ui: 各パネル・地図モード、trace snapshot、コマンド失敗/回復をPlaywright検証。7.1〜7.3の詳細。
+- [ ] 9.10 各切替時に関連baselineのMODIFIED/REMOVED差分を同じ実装PRで作成しstrict検証。契約対応表とテストIDを突合し未実装/既存動作の混同をなくす。8.3の詳細。
