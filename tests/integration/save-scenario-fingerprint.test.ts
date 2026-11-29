@@ -20,7 +20,7 @@ describe('save scenario content identity',()=>{
       p=>{p.countries[0].milFactories++},
       p=>{p.edges[0].km++},
       p=>{p.manifest.daysPerMonth++},
-      p=>{p.relations['JPN:KOR']=123},
+      p=>{const key=Object.keys(p.relations)[0];p.relations[key]=p.relations[key]===0?1:0},
       p=>{p.provinces[0].centroid[0]+=0.1},
     ];
     for(const change of changes){
@@ -44,6 +44,8 @@ describe('save scenario content identity',()=>{
     expect(deserializeWorld(e.serialize(),reordered).violations).toEqual([]);
     reordered.techs.reverse();
     expect(scenarioFingerprint(reordered)).not.toBe(scenarioFingerprint(pack));
+    const relationOrder={...pack,relations:Object.fromEntries(Object.entries(pack.relations).reverse())};
+    expect(scenarioFingerprint(relationOrder)).not.toBe(scenarioFingerprint(pack));
   });
   it('requires v22 fingerprint and migrates a genuine v21-shaped header',async()=>{
     const pack=await loadTestPack();
@@ -70,5 +72,7 @@ describe('save scenario content identity',()=>{
     e.pack.techs[0].days++;
     expect(()=>e.serialize()).toThrow('scenario changed since world creation');
     expect(e.loadFrom(saved).ok).toBe(false);
+    e.pack.techs[0].days=NaN;
+    expect(e.loadFrom(saved)).toEqual({ok:false,violations:['invalid scenario content']});
   });
 });

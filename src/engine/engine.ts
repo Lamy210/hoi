@@ -166,8 +166,12 @@ export function createEngine(inputPack: Pack, opts: CreateEngineOptions): Engine
       return serializeWorld(world, pack);
     },
     loadFrom(buf) {
-      if (scenarioFingerprint(pack) !== world.runtime.scenarioFingerprint) {
-        return { ok: false, violations: ['scenario changed since world creation'] };
+      try {
+        if (scenarioFingerprint(pack) !== world.runtime.scenarioFingerprint) {
+          return { ok: false, violations: ['scenario changed since world creation'] };
+        }
+      } catch {
+        return { ok: false, violations: ['invalid scenario content'] };
       }
       const r = deserializeWorld(buf, pack);
       if (!r.world) return { ok: false, violations: r.violations };

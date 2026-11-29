@@ -313,7 +313,8 @@ export function packFingerprint(pack: Pack): string {
 /** v22: canonical simulation pack identity, independent of URL and verification mode.
  * FNV-1a 64 is a deterministic change detector, not cryptographic authentication.
  * Preserve array order (indices and evaluation order are meaningful); normalize
- * object key order and omit optional undefined fields as JSON does.
+ * ordinary object key order and omit optional undefined fields as JSON does.
+ * Relation entries retain order because the live state/hash uses that order.
  */
 export function scenarioFingerprint(pack: Pack): string {
   const payload = {
@@ -321,7 +322,8 @@ export function scenarioFingerprint(pack: Pack): string {
     provinces: pack.provinces,
     countries: pack.countries,
     edges: pack.edges,
-    relations: pack.relations,
+    // buildWorld preserves relation insertion order and hashWorld hashes it.
+    relations: Object.entries(pack.relations),
     techs: pack.techs ?? [],
     events: pack.events ?? [],
     equipmentModels: pack.equipmentModels ?? [],
