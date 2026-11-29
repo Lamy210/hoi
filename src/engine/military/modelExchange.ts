@@ -11,8 +11,8 @@ export const UNCLASSIFIED_EQUIPMENT='unclassified';
 export const MAX_MODEL_EXCHANGE=100000;
 
 type ExchangeArgs={unitId:number;fromModelId:string;toModelId:string;quantity:number};
-function catalogModels():Map<string,EquipmentModelDef>{
-  return new Map(equipmentModels().map(m=>[m.id,m]));
+function catalogModels(w:WorldState):Map<string,EquipmentModelDef>{
+  return new Map(equipmentModels(w).map(m=>[m.id,m]));
 }
 export function validateModelExchange(w:WorldState,c:number,p:Record<string,unknown>):string|null {
   const {unitId,fromModelId,toModelId,quantity}=p;
@@ -25,7 +25,7 @@ export function validateModelExchange(w:WorldState,c:number,p:Record<string,unkn
   if(!u||u.owner!==c)return 'notYourUnit';
   if(u.path.length||u.encircled||w.runtime.activeBattles.has(u.loc))return 'unitBusy';
   if(w.prov.controller[u.loc]!==c)return 'notControlledByYou';
-  const models=catalogModels(),target=models.get(toModelId);
+  const models=catalogModels(w),target=models.get(toModelId);
   if(!target)return 'badModel';
   const source=fromModelId===UNCLASSIFIED_EQUIPMENT?null:models.get(fromModelId);
   if(fromModelId!==UNCLASSIFIED_EQUIPMENT&&!source)return 'badModel';
@@ -50,7 +50,7 @@ export function applyModelExchange(w:WorldState,c:number,p:Record<string,unknown
   // the same number of old/unclassified pieces. No net two-goods movement.
   withdrawModelWarehouse(w,c,toModelId,quantity);
   const oldModel=fromModelId===UNCLASSIFIED_EQUIPMENT?null:fromModelId;
-  const category=catalogModels().get(toModelId)!.category;
+  const category=catalogModels(w).get(toModelId)!.category;
   const aggregate=category==='infantry'?w.countries.infEquipmentStock:w.countries.artEquipmentStock;
   aggregate[c]+=quantity;
   if(oldModel)creditModelWarehouse(w,c,oldModel,quantity);

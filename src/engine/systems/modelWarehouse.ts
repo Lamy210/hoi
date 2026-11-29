@@ -20,8 +20,8 @@ const EPS=1e-7;
 function stock(w:WorldState,category:WarehouseCategory):number[] {
   return category==='infantry'?w.countries.infEquipmentStock:w.countries.artEquipmentStock;
 }
-function categoryOf(modelId:string):WarehouseCategory {
-  const model=equipmentModels().find(m=>m.id===modelId);
+function categoryOf(w:WorldState,modelId:string):WarehouseCategory {
+  const model=equipmentModels(w).find(m=>m.id===modelId);
   if(!model)throw new RangeError('unknown warehouse model');
   return model.category;
 }
@@ -29,7 +29,7 @@ function assertCountry(w:WorldState,c:number):void {
   if(!Number.isSafeInteger(c)||c<0||c>=w.countries.count)throw new RangeError('warehouse country');
 }
 function activeRows(w:WorldState,c:number,category:WarehouseCategory):ModelWarehouseRecord[] {
-  const models=new Map(equipmentModels().map(m=>[m.id,m.category]));
+  const models=new Map(equipmentModels(w).map(m=>[m.id,m.category]));
   return w.modelStock.filter(r=>r.country===c&&models.get(r.modelId)===category)
     .sort((a,b)=>sortedModelId(a.modelId,b.modelId));
 }
@@ -43,7 +43,7 @@ export function unclassifiedWarehouse(w:WorldState,c:number,category:WarehouseCa
 /** Credits model metadata for goods ALREADY added to the legacy aggregate stock. */
 export function creditModelWarehouse(w:WorldState,c:number,modelId:string,amount:number):void {
   assertCountry(w,c);
-  const category=categoryOf(modelId);
+  const category=categoryOf(w,modelId);
   if(!Number.isFinite(amount)||amount<0||amount>Number.MAX_SAFE_INTEGER)
     throw new RangeError('invalid model warehouse credit');
   if(amount===0)return;
@@ -65,7 +65,7 @@ export function creditModelWarehouse(w:WorldState,c:number,modelId:string,amount
  */
 export function withdrawModelWarehouse(w:WorldState,c:number,modelId:string,amount:number):void {
   assertCountry(w,c);
-  const category=categoryOf(modelId);
+  const category=categoryOf(w,modelId);
   if(!Number.isSafeInteger(amount)||amount<=0||amount>100000)
     throw new RangeError('invalid specific equipment withdrawal');
   const row=w.modelStock.find(r=>r.country===c&&r.modelId===modelId);

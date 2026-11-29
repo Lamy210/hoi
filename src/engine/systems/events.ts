@@ -1,7 +1,7 @@
 // イベントシステム（phase2-events-basic）— パック定義の宣言的イベントを日次照合・適用する。
 // 発火はジャーナルへ記録（issuer=event）。once指定は1回のみ。照合順は定義順で決定論。
 import { allocateAiSequence } from '../core/sequence';
-import { addAlert, atWar, type WorldState } from '../core/state';
+import { addAlert, atWar, type War, type WorldState } from '../core/state';
 import { adjustWarehouse } from './modelWarehouse';
 import { registerSystem, getSystems } from '../core/scheduler';
 import { daysFromCivil } from '../clock/date';
@@ -14,7 +14,7 @@ function resolveCountry(w: WorldState, id: string | undefined): number {
   return w.countries.id.indexOf(id);
 }
 
-function triggerMatches(w: WorldState, def: EventDef): boolean {
+function triggerMatches(w: WorldState, def: EventDef, newWars: readonly War[]): boolean {
   const t = def.trigger;
   switch (t.type) {
     case 'date': {
@@ -23,10 +23,7 @@ function triggerMatches(w: WorldState, def: EventDef): boolean {
       return day === target;
     }
     case 'warStart': {
-      for (const war of w.wars) {
-        if (war.status === 'ended') continue;
-        if (w.runtime.seenWars.has(war.id)) continue;
-        w.runtime.seenWars.add(war.id);
+      for (const war of newWars) {
         if (!t.countries || t.countries.length === 0) return true;
         const ag = w.countries.id[war.aggressor];
         const df = w.countries.id[war.defender];
@@ -118,17 +115,24 @@ function applyEffects(w: WorldState, def: EventDef): void {
   }
 }
 
-export function registerEventsSystem(defs: EventDef[]): void {
-  if (defs.length === 0) return;
-  // グローバルレジストリの冪等性（同一プロセスで複数エンジン生成時は既存の登録を再利用）
+export function registerEventsSystem(): void {
+  // Only the system implementation is shared; definitions belong to each world.
   if (getSystems().some((s) => s.name === 'events')) return;
   registerSystem({
     name: 'events',
     cadence: 'daily',
     fn: (w) => {
+      const defs = w.runtime.eventDefs;
+      if (defs.length === 0) return;
+      // All warStart definitions observe the same phase-start set. A nonmatching
+      // definition must not consume a war before another definition can see it.
+      const newWars = defs.some(def => def.trigger.type === 'warStart' &&
+        (def.once === false || !w.firedEvents.includes(def.id)))
+        ? w.wars.filter(war => war.status !== 'ended' && !w.runtime.seenWars.has(war.id))
+        : [];
       for (const def of defs) {
         if (def.once !== false && w.firedEvents.includes(def.id)) continue;
-        if (triggerMatches(w, def)) {
+        if (triggerMatches(w, def, newWars)) {
           applyEffects(w, def);
           // 発火履歴は常に記録（once判定はonce:trueのみfiredEventsで阻止）
           w.firedEvents.push(def.id);
@@ -139,6 +143,7 @@ export function registerEventsSystem(defs: EventDef[]): void {
           }
         }
       }
+      for (const war of newWars) w.runtime.seenWars.add(war.id);
     },
   });
 }

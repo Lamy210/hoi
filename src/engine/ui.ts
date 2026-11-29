@@ -251,7 +251,7 @@ export function buildUiMeta(w: WorldState, pack: import('./scenario/types').Pack
 }
 
 export function buildUiSnapshot(w: WorldState, sinceAlertId: number): UiSnapshot {
-  const techs = techDefs();
+  const techs = techDefs(w);
   const countries: UiCountry[] = [];
   for (let c = 0; c < w.countries.count; c++) {
     const atWar: number[] = [];
@@ -438,7 +438,7 @@ export function buildUiSnapshot(w: WorldState, sinceAlertId: number): UiSnapshot
     garrisons:w.garrisons.map(g=>({...g,provinces:g.provinces.slice(),unitIds:g.unitIds.slice()})),
     commanders,
     techs: techs.map((t) => ({ id: t.id, cat: t.cat, req: t.req.slice(), days: t.days, year: t.year, nameJa: t.nameJa, nameEn: t.nameEn, mods: { ...t.mods } })),
-    equipmentModels: equipmentModels().map(m => ({ ...m })),
+    equipmentModels: equipmentModels(w).map(m => ({ ...m })),
     claims: w.claims.slice(),
     treaties,
     relations: w.relations.map((r) => ({ a: r.a, b: r.b, v: Math.round(r.v) })),

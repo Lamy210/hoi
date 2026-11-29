@@ -8,12 +8,11 @@ import { monthlyOffset, registerSystem, runDailySystems, runMonthlySystems, runW
 import { registerAllSystems } from './systems';
 import { buildWorld, WorldBuildError } from './scenario/build';
 import { serializeWorld, deserializeWorld } from './save/serialize';
+import { scenarioFingerprint } from './scenario/loader';
 import { buildUiMeta, buildUiSnapshot, type UiMeta, type UiSnapshot } from './ui';
 import { ORG_REGEN_BASE, unitCombatTrace, type PowerContrib } from './systems/combat';
 import { SUPPLY_RADIUS_KM, dijkstraFrom } from './systems/logistics';
 import { registerEventsSystem } from './systems/events';
-import { setTechDefs } from './systems/research';
-import { setEquipmentModels } from './military/equipmentCatalog';
 import { relationContributors } from './diplomacy/treaties';
 import { getRelation } from './core/state';
 import type { Pack } from './scenario/types';
@@ -66,12 +65,12 @@ export interface CreateEngineOptions {
   difficulty: 0 | 1 | 2;
 }
 
-export function createEngine(pack: Pack, opts: CreateEngineOptions): Engine {
+export function createEngine(inputPack: Pack, opts: CreateEngineOptions): Engine {
+  // Pin input data at creation: callers can prepare new variants independently.
+  const pack = structuredClone(inputPack);
   ensureSystemsRegistered();
-  // パック同梱のイベントと技術（冪等登録）
-  registerEventsSystem(pack.events ?? []);
-  setTechDefs(pack.techs ?? []);
-  setEquipmentModels(pack.equipmentModels ?? []);
+  // システムの実装のみ共通登録。カタログはbuild/load時にworldへ保持。
+  registerEventsSystem();
   const world = buildWorld(pack, opts);
   world.epochDays = daysFromCivil(pack.manifest.epoch[0], pack.manifest.epoch[1], pack.manifest.epoch[2]);
 
@@ -167,6 +166,13 @@ export function createEngine(pack: Pack, opts: CreateEngineOptions): Engine {
       return serializeWorld(world, pack);
     },
     loadFrom(buf) {
+      try {
+        if (scenarioFingerprint(pack) !== world.runtime.scenarioFingerprint) {
+          return { ok: false, violations: ['scenario changed since world creation'] };
+        }
+      } catch {
+        return { ok: false, violations: ['invalid scenario content'] };
+      }
       const r = deserializeWorld(buf, pack);
       if (!r.world) return { ok: false, violations: r.violations };
       // worldを差し替え（Engineはworld参照を持つためプロパティ复制で置換）

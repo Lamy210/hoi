@@ -39,11 +39,14 @@ export function validateDemands(w: WorldState, war: War, proposer: number, deman
   const other = war.aggressor === proposer ? war.defender : war.aggressor;
   const valid: number[] = [];
   const invalid: number[] = [];
+  const seen = new Set<number>();
   for (const p of demands) {
-    if (p < 0 || p >= w.prov.count) {
+    if ((proposer !== war.aggressor && proposer !== war.defender) ||
+      !Number.isInteger(p) || p < 0 || p >= w.prov.count || seen.has(p)) {
       invalid.push(p);
       continue;
     }
+    seen.add(p);
     const cession = w.prov.controller[p] === proposer && w.prov.owner[p] === other;
     const returnReq = w.prov.owner[p] === proposer && w.prov.controller[p] === other;
     if (cession || returnReq) valid.push(p);
@@ -52,15 +55,13 @@ export function validateDemands(w: WorldState, war: War, proposer: number, deman
   return { valid, invalid };
 }
 
-/** 要求価値（D-047）。返還要求は相手へ「返す」ため提案側の価値は0、相手の負担として計上 */
+/** 要求価値（D-047）。自領返還は白紙講和でも行われるため追加割譲価値0。 */
 export function demandValue(w: WorldState, war: War, proposer: number, demands: number[]): number {
   const other = war.aggressor === proposer ? war.defender : war.aggressor;
   let value = 0;
   for (const p of validateDemands(w, war, proposer, demands).valid) {
     if (w.prov.controller[p] === proposer && w.prov.owner[p] === other) {
       value += DEMAND_VALUE_PER_PROV + (p === w.countries.capital[other] ? DEMAND_VALUE_CAPITAL : 0);
-    } else {
-      value -= DEMAND_VALUE_PER_PROV; // 返還は提案側のコスト（相手への譲歩）
     }
   }
   return value;

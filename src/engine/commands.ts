@@ -379,7 +379,7 @@ export function registerAllCommands(): void {
       if(countryProductionLines(w,country).length>=MAX_EQUIPMENT_LINES||
         !Number.isSafeInteger(w.nextProductionLineId)||w.nextProductionLineId>=Number.MAX_SAFE_INTEGER)
         return 'limitExceeded';
-      const model=equipmentModels().find(m=>m.id===p.modelId);
+      const model=equipmentModels(w).find(m=>m.id===p.modelId);
       if(!model)return 'unknownModel';
       return modelUnlocked(w,country,model)?null:'techLocked';
     },
@@ -412,14 +412,14 @@ export function registerAllCommands(): void {
       if(!Number.isSafeInteger(p.lineId))return 'badParams';
       const line=w.productionLines.find(l=>l.country===country&&l.id===p.lineId);
       if(!line)return 'notYourLine';
-      const model=equipmentModels().find(m=>m.id===p.modelId);
+      const model=equipmentModels(w).find(m=>m.id===p.modelId);
       if(!model)return 'unknownModel';
       return modelUnlocked(w,country,model)?null:'techLocked';
     },
     apply(w,p,issuer){
       const line=w.productionLines.find(l=>l.country===actorCountry(w,issuer)&&l.id===p.lineId)!;
-      const source=equipmentModels().find(m=>m.id===line.modelId)!;
-      const target=equipmentModels().find(m=>m.id===p.modelId)!;
+      const source=equipmentModels(w).find(m=>m.id===line.modelId)!;
+      const target=equipmentModels(w).find(m=>m.id===p.modelId)!;
       line.efficiency=efficiencyAfterSwitch(source,target,line.efficiency);
       line.modelId=target.id;
     },
@@ -442,7 +442,7 @@ export function registerAllCommands(): void {
       if(country===null||issuer==='frontai')return 'badIssuer';
       if(!w.countries.alive[country])return 'countryDead';
       if(p.mode!=='legacy'&&p.mode!=='lines')return 'badParams';
-      if(p.mode==='lines'&&!equipmentModels().length)return 'noEquipmentCatalog';
+      if(p.mode==='lines'&&!equipmentModels(w).length)return 'noEquipmentCatalog';
       return null;
     },
     apply(w,p,issuer){
@@ -864,7 +864,7 @@ export function registerAllCommands(): void {
       const country = actorCountry(w, issuer);
       if (country === null) return 'badIssuer';
       if (!w.countries.alive[country]) return 'countryDead';
-      const def = techDefs().find((t) => t.id === techId);
+      const def = techDefs(w).find((t) => t.id === techId);
       if (!def) return 'noTech';
       const st = w.research[country];
       if (st.done.includes(techId) || st.active.some((a) => a.id === techId)) return 'badParams';
@@ -1264,6 +1264,7 @@ export function registerAllCommands(): void {
       if (war.aggressor !== country && war.defender !== country) return 'notParticipant';
       if (war.status === 'peaceOffered') return 'alreadyOffered';
       // 講和要求（phase4-peace-conference）: 占領現状に整合する州のみ
+      if (p.demands !== undefined && !Array.isArray(p.demands)) return 'badParams';
       if (Array.isArray(p.demands)) {
         for (const d of p.demands as number[]) {
           if (!Number.isInteger(d) || d < 0 || d >= w.prov.count) return 'badParams';
@@ -1300,7 +1301,7 @@ export function registerAllCommands(): void {
           logDiplomacyDecision(w, other, 'peace-demand', options, [1, -1],
             decision.accept ? 'accept' : 'decline', decision.reason);
           if (decision.accept) {
-            endWar(w, war, 'demand', demands);
+            endWar(w, war, 'demand', demands, country);
             addAlert(w, { kind: 'peaceAccepted', priority: 6, msgKey: 'alert.peaceAccepted', params: { war: String(war.id), type: 'demand', demands: String(demands.length) } });
           } else {
             addAlert(w, { kind: 'peaceDeclined', priority: 4, msgKey: 'alert.peaceDeclined', params: { from: nameOf(other) }, actor: other });
@@ -1333,6 +1334,11 @@ export function registerAllCommands(): void {
       if (country === null) return 'badIssuer';
       if (war.offeredBy === country) return 'ownOffer';
       if (war.aggressor !== country && war.defender !== country) return 'notParticipant';
+      const demands = war.offerDemands ?? [];
+      if (war.offerType === 'demand' && demands.length > 0) {
+        const { invalid } = validateDemands(w, war, war.offeredBy, demands);
+        if (invalid.length > 0) return 'invalidDemand:' + invalid.join(',');
+      }
       return null;
     },
     apply(w, p) {

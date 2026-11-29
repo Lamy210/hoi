@@ -52,7 +52,7 @@ export function deployAttributedEquipment(w:WorldState,orderId:number):void {
 export function trimUnitEquipment(w:WorldState,unitId:number,category:WarehouseCategory,
   remaining:number):void {
   if(!Number.isFinite(remaining)||remaining<0)throw new RangeError('invalid unit equipment');
-  const categories=new Map(equipmentModels().map(m=>[m.id,m.category]));
+  const categories=new Map(equipmentModels(w).map(m=>[m.id,m.category]));
   const rows=w.issuedEquipment.filter(r=>r.holder==='unit'&&r.holderId===unitId&&
     categories.get(r.modelId)===category).sort(sorted);
   let typed=rows.reduce((sum,r)=>sum+r.quantity,0);

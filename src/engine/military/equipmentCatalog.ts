@@ -1,12 +1,9 @@
 import type { EquipmentModelDef } from '../scenario/types';
+import type { WorldState } from '../core/state';
 
-let registeredModels: EquipmentModelDef[] = [];
-/** Pack-local model definitions; no effect on existing two-goods production/supply ledger. */
-export function setEquipmentModels(models: EquipmentModelDef[]): void {
-  registeredModels = models.map(m=>({...m}));
-}
-export function equipmentModels(): EquipmentModelDef[] {
-  return registeredModels;
+/** Scenario-local model definitions; no additional physical stocks. */
+export function equipmentModels(w: WorldState): readonly EquipmentModelDef[] {
+  return w.runtime.equipmentModels;
 }
 export function availableEquipmentModels(models: readonly EquipmentModelDef[], researched: readonly string[]): EquipmentModelDef[] {
   const done = new Set(researched);
