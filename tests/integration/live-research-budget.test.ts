@@ -7,7 +7,7 @@ import {civilFromDays} from '../../src/engine/clock/date';
 describe('実ゲームの研究RP保存',()=>{
   it('2枠でも国家RPが倍増しない',async()=>{
     const e=await createTestEngine(),w=e.world,c=w.playerCountry;
-    const a=techDefs().find(t=>t.id==='industry-basic')!,b=techDefs().find(t=>t.id==='medical-basic')!;
+    const a=techDefs(w).find(t=>t.id==='industry-basic')!,b=techDefs(w).find(t=>t.id==='medical-basic')!;
     const year=civilFromDays(w.epochDays+w.tick).y;
     const rp=researchPointsPerDay(w,c);
     expect(rp).toBeGreaterThan(0);
