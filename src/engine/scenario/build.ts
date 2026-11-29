@@ -158,6 +158,7 @@ export function buildWorld(pack: Pack, opts: BuildOptions): WorldState {
     nextConstructionId: 1,
     nextTreatyId: 1,
     runtime: {
+      eventDefs: structuredClone(pack.events ?? []),
       portCapacities:portCapacitiesFromPack(pack),
       supplyEff: new Array<number>(n).fill(0),
       graphEff: new Map<number, number[]>(),
