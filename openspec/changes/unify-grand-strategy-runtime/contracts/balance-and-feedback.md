@@ -33,7 +33,7 @@
 | 研究/MIO | RP reservation / revision | 進捗/凍結性能 | 旧型に再適用しない |
 | 占領 | rights ledger | 実効取得量 | 旧所有者の取得と重複禁止 |
 
-物理能力 physicalIC=baseIC×level×(1-damage)×laborFill×powerFill。権利後容量=physicalIC×operatorShare×occupationFactor（自国通常時1）。各用途へ排他配賦。productiveIC=allocatedIC×efficiency。実作業=min(productiveIC,残作業,資材制約,支払制約)。レシピはproductiveICまたは完成個数のどちらを基準とするか定義し混在させない。資材量/単価の換算は量子単位で一回。例: base100、損傷20%、労働90%、電力75%→physical54、eff0.8→43.2、材料上限21.6→実作業21.6。資材50%をさらに乗算した10.8は誤り。
+物理能力 physicalIC=baseIC×level×(1-damage)×condition×laborFill×powerFill。conditionは設備維持契約（§20）に従い、従来の数値例はcondition=1を前提とする。権利後容量=physicalIC×operatorShare×occupationFactor（自国通常時1）。各用途へ排他配賦。productiveIC=allocatedIC×efficiency。実作業=min(productiveIC,残作業,資材制約,支払制約)。レシピはproductiveICまたは完成個数のどちらを基準とするか定義し混在させない。資材量/単価の換算は量子単位で一回。例: base100、損傷20%、労働90%、電力75%→physical54、eff0.8→43.2、材料上限21.6→実作業21.6。資材50%をさらに乗算した10.8は誤り。
 
 ## 3. 人口と動員の感度
 基準人口100万、基準成人60万。従来総人口率1/2/5%の上限1万/2万/5万を維持するには、成人率はそれぞれ1.6667/3.3333/8.3333%。実成人比40/60/80%なら総動員上限は約33,333/50,000/66,666（整数切捨て、rateは正確な5/60）。毎日の人口分母換算は禁止し、packのreferenceAdultShareを固定する。

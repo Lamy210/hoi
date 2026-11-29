@@ -10,7 +10,7 @@ Country(id, tag, displayNameKey, flagId, regimeId, fiscalId); Government(form, r
 ## 数式（初期仮説、実測後調整）
 - 会計: cashNext=cash+receipts-payments; 国債発行は貸し手現金→国庫、元本は対称な債権債務。返済・利息・債務再編を明示。売買は実数量×価格を1回決済。税・政府調達に同一費用を二度計上しない。
 - 市場: offer/demandは同じgood/day。target=base*clamp(sqrt(D/S),0.25,4)（D,S>0）; next=0.8*prev+0.2*target; D=S=0では前値維持、S=0かつD>0なら上限、D=0かつS>0なら下限。quote内部精度と決済最小単位は別。売注文は在庫で上限。資源採掘と消費・輸送ロスの台帳を追加。固定バスケット指数の前月比をインフレとして扱う。輸送中は販売/消費不可。禁輸・制海権で出荷と配送を制限。
-- 建設: physicalIC=baseIC*level*(1-damage)*workerFill*powerFill; 権利後capacityから排他allocatedICを配賦; progress=min(remainingIC,allocatedIC,cash/costPerIC,material/recipe); 0分母の制約は非適用。資材を消費する時点で作業を記録。修理は損害差分に比例し同日修理と後続爆撃を相殺しない。
+- 建設: physicalIC=baseIC*level*(1-damage)*condition*workerFill*powerFill; conditionは§20の設備維持状態（初期1）; 権利後capacityから排他allocatedICを配賦; progress=min(remainingIC,allocatedIC,cash/costPerIC,material/recipe); 0分母の制約は非適用。資材を消費する時点で作業を記録。修理は損害差分に比例し同日修理と後続爆撃を相殺しない。
 - POP: N'=N+birth-death+immigration-emigration; 移動はfrom/to同数。失業→予備→労働者→許可時のみ技術者、復員→訓練・就業。workerFill=min(1,workers/needed)（needed=0は1）。現役0なら戦力0。実人口0で架空研究・産出を生成しない。教育・再雇用・援助で回復し、回復の保証ではない。
 - 政治: 支持率は重み正規化、議席は選挙時のみ最大剰余法で整数配分。利益集団影響力と支持率は別。民主制の実行は法定賛成議席/信任、独裁制は権限・忠誠・行政能力で判定。pressureNext=clamp(pressure+(grievance-legitimacy*0.4-eliteLoyalty*0.3)*0.02,0,1); 危機種別ごとに0.8以上30連続日かつ固有適格条件、終了後冷却180日（暫定）。選挙敗北はこの危機判定を使わない。乱数はシード派生、同一危機一回。
 - 生産: effectiveIC=allocatedIC*efficiency; 材料制約は実予約量のみ一度。WIPは当該revision専用、未完成資材の保存を明文化。effNext=eff+k*(cap-eff) (実稼働時のみ); 切替効率=clamp(floor+(old-floor)*commonRatio,floor,cap)。兵器型番固定、研究だけで既存装備は変化しない。
