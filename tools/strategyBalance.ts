@@ -61,6 +61,14 @@ export function runStrategyBalance(days:number){
   if(zero.finalResearch!==0||mobilization.produced>baseline.produced||
     bombing.produced>baseline.produced||shortage.produced>baseline.produced)
     throw new Error('reference directional balance violation');
+  // Cumulative output can converge after all finite steel is exhausted.
+  // Verify the early shock rather than treating that convergence as no impact.
+  const at=(r:typeof baseline,day:number)=>r.checkpoints.find(p=>p.day===day);
+  if(at(mobilization,1)!.today>=at(baseline,1)!.today)
+    throw new Error('mobilization did not reduce initial output');
+  if(days>=11&&(at(bombing,10)!.today!==at(baseline,10)!.today||
+    at(bombing,11)!.today>=at(baseline,11)!.today))
+    throw new Error('bombing timing regression');
   const n=strategyFixture().nations[0];
   const rpSensitivity=[0,1,10,100,1000].map(researchers=>({researchers,
     rp:researchPerDay({...n,population:{...n.population,researchers}},.8)}));
