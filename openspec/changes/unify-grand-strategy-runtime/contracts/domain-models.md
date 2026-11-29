@@ -83,3 +83,6 @@ OccupationRecord(provinceId, legalOwnerId, controllerId, occupationPolicyId, can
 - E2E-05 海上輸送→上陸→港確保→補給→航空支援→占領→抵抗→復興。承認と容量と損耗の整合。
 - E2E-06 途中セーブ・ロード→再開hash一致、UIの古いrevisionコマンド拒否、監査失敗rollback。
 - 各テストIDは実装PRでファイル・test名・CI runにリンクする。数値目標は成功したテスト結果と区別し、未実装を合格扱いしない。
+
+## DPL / WAR / PCE / DEV / AI の詳細化
+外交・講和のWarID/陣営/条項、成長・維持費・復興、AIの権限と継続能力は `war-diplomacy-and-development.md` を参照。旧二国戦争・自動併合・demand配列は統合世代の正本として再利用しない。POPと資産の移管は既存台帳を使用し別の正本を作らない。

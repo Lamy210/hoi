@@ -49,3 +49,6 @@ region graph CSR/隣接配列、Map索引、dirty revision、補給多始点Dijk
 
 ## 19. 国家規模・戦略選択・検証ハーネス
 `contracts/strategic-balance.md` に国家規模、兵器の予算別比較、戦争持続性、占領の費用対効果、AIの探索と支配戦略検出を定義する。`npm run balance -- --days 180` は既存strategy参照Tickを呼び出す診断ハーネスであり、第三のゲームエンジンではない。現行WorldStateの長期安定性テストや統合世代のBAL-04を置き換えない。
+
+## 20. 外交・戦争終結・国家発展・AI
+`contracts/war-diplomacy-and-development.md` に、方向別外交、参戦/停戦、開始時固定の領域価値、疲弊、講和条項と資産移管、設備維持、成長・復興、国家AIの意思決定を定義する。統合世代の受入条件であり旧diplomacy/peace.ts、military/war.ts、ai/ai.tsの動作はG2〜G4で切替する。現行baselineとの差分は同時にMODIFIEDし、既存UI/セーブへの影響を明示する。
