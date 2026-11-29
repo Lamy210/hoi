@@ -300,7 +300,7 @@ export async function loadPack(baseUrl: string, opts: LoadPackOptions = {}): Pro
     ...(verify ? { verifiedChecksums: sums } : {}) };
 }
 
-/** パック内容の簡易フィンガープリント（schemaHash用） */
+/** v4〜v21の既存セーブ用指紋。互換性のため変更しない。 */
 export function packFingerprint(pack: Pack): string {
   let h = 0x811c9dc5;
   h = fnv1a32(h + pack.manifest.id + pack.manifest.version);
@@ -308,6 +308,40 @@ export function packFingerprint(pack: Pack): string {
   for (const p of pack.provinces) h = fnv1a32(h + p.id + p.owner + p.terrain + String(p.infra) + String(p.population));
   if(pack.maritime)h=fnv1a32(h+String(pack.manifest.maritimeMapVersion)+JSON.stringify(pack.maritime));
   return (h >>> 0).toString(16);
+}
+
+/** v22: canonical simulation pack identity, independent of URL and verification mode.
+ * FNV-1a 64 is a deterministic change detector, not cryptographic authentication.
+ * Preserve array order (indices and evaluation order are meaningful); normalize
+ * object key order and omit optional undefined fields as JSON does.
+ */
+export function scenarioFingerprint(pack: Pack): string {
+  const payload = {
+    manifest: pack.manifest,
+    provinces: pack.provinces,
+    countries: pack.countries,
+    edges: pack.edges,
+    relations: pack.relations,
+    techs: pack.techs ?? [],
+    events: pack.events ?? [],
+    equipmentModels: pack.equipmentModels ?? [],
+    maritime: pack.maritime ?? null,
+  };
+  const canonical = JSON.stringify(payload, (_key, value: unknown) => {
+    if (typeof value === 'number' && !Number.isFinite(value)) {
+      throw new RangeError('nonfinite scenario value');
+    }
+    if (value !== null && typeof value === 'object' && !Array.isArray(value)) {
+      const record = value as Record<string, unknown>;
+      return Object.fromEntries(Object.keys(record).sort().map(key => [key, record[key]]));
+    }
+    return value;
+  });
+  let hash = 0xcbf29ce484222325n;
+  for (const byte of new TextEncoder().encode(canonical)) {
+    hash = BigInt.asUintN(64, (hash ^ BigInt(byte)) * 0x100000001b3n);
+  }
+  return 'fnv1a64-v1:' + hash.toString(16).padStart(16, '0');
 }
 
 /** 初期ロード時に固定したチェックサムに対して、実際に描画するテキストを検証する。 */
