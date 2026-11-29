@@ -379,7 +379,7 @@ export function registerAllCommands(): void {
       if(countryProductionLines(w,country).length>=MAX_EQUIPMENT_LINES||
         !Number.isSafeInteger(w.nextProductionLineId)||w.nextProductionLineId>=Number.MAX_SAFE_INTEGER)
         return 'limitExceeded';
-      const model=equipmentModels().find(m=>m.id===p.modelId);
+      const model=equipmentModels(w).find(m=>m.id===p.modelId);
       if(!model)return 'unknownModel';
       return modelUnlocked(w,country,model)?null:'techLocked';
     },
@@ -412,14 +412,14 @@ export function registerAllCommands(): void {
       if(!Number.isSafeInteger(p.lineId))return 'badParams';
       const line=w.productionLines.find(l=>l.country===country&&l.id===p.lineId);
       if(!line)return 'notYourLine';
-      const model=equipmentModels().find(m=>m.id===p.modelId);
+      const model=equipmentModels(w).find(m=>m.id===p.modelId);
       if(!model)return 'unknownModel';
       return modelUnlocked(w,country,model)?null:'techLocked';
     },
     apply(w,p,issuer){
       const line=w.productionLines.find(l=>l.country===actorCountry(w,issuer)&&l.id===p.lineId)!;
-      const source=equipmentModels().find(m=>m.id===line.modelId)!;
-      const target=equipmentModels().find(m=>m.id===p.modelId)!;
+      const source=equipmentModels(w).find(m=>m.id===line.modelId)!;
+      const target=equipmentModels(w).find(m=>m.id===p.modelId)!;
       line.efficiency=efficiencyAfterSwitch(source,target,line.efficiency);
       line.modelId=target.id;
     },
@@ -442,7 +442,7 @@ export function registerAllCommands(): void {
       if(country===null||issuer==='frontai')return 'badIssuer';
       if(!w.countries.alive[country])return 'countryDead';
       if(p.mode!=='legacy'&&p.mode!=='lines')return 'badParams';
-      if(p.mode==='lines'&&!equipmentModels().length)return 'noEquipmentCatalog';
+      if(p.mode==='lines'&&!equipmentModels(w).length)return 'noEquipmentCatalog';
       return null;
     },
     apply(w,p,issuer){
@@ -864,7 +864,7 @@ export function registerAllCommands(): void {
       const country = actorCountry(w, issuer);
       if (country === null) return 'badIssuer';
       if (!w.countries.alive[country]) return 'countryDead';
-      const def = techDefs().find((t) => t.id === techId);
+      const def = techDefs(w).find((t) => t.id === techId);
       if (!def) return 'noTech';
       const st = w.research[country];
       if (st.done.includes(techId) || st.active.some((a) => a.id === techId)) return 'badParams';

@@ -32,7 +32,7 @@ export interface ProductionLineEstimate extends AllocatedLine {
 
 /** Side-effect-free per-line forecast. Uses the same formula as live production. */
 export function forecastProductionLines(w:WorldState,c:number): ProductionLineEstimate[] {
-  const catalog=new Map(equipmentModels().map(m=>[m.id,m]));
+  const catalog=new Map(equipmentModels(w).map(m=>[m.id,m]));
   const lines=allocateProductionLines(countryProductionLines(w,c),
     w.countries.alive[c] ? w.countries.milFactories[c] : 0).lines;
   const multiplier=w.countries.alive[c]

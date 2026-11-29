@@ -7,8 +7,6 @@ import { getRelationValue } from '../military/war';
 import { weeklyOffset, registerSystem } from '../core/scheduler';
 import { findPath } from '../systems/movement';
 import { unitPowerFactorsPure } from '../systems/combat';
-import { techDefs } from '../systems/research';
-import type { TechDef } from '../scenario/types';
 import { hasActiveWar, warsOf, warScoreFor } from '../military/war';
 import { aiCmd } from '../commands';
 import { activeTreatyBetween, isAllied } from '../diplomacy/treaties';
@@ -226,19 +224,11 @@ export function aiThink(w: WorldState, c: number): void {
 
 }
 
-let packTechOrder: TechDef[] = [];
-
-function refreshTechOrder(): void {
-  const defs = techDefs();
-  if (packTechOrder.length !== defs.length) packTechOrder = defs.slice();
-}
-
 export function registerAISystem(): void {
   registerSystem({
     name: 'ai',
     cadence: 'daily',
     fn: (w) => {
-      refreshTechOrder();
       // 週内分散: 国家cは tick ≡ (offset − c) (mod 7) のtickに思考する
       const off = weeklyOffset('ai');
       for (let c = 0; c < w.countries.count; c++) {
