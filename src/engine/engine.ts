@@ -69,7 +69,7 @@ export interface CreateEngineOptions {
 export function createEngine(pack: Pack, opts: CreateEngineOptions): Engine {
   ensureSystemsRegistered();
   // パック同梱のイベントと技術（冪等登録）
-  registerEventsSystem(pack.events ?? []);
+  registerEventsSystem();
   setTechDefs(pack.techs ?? []);
   setEquipmentModels(pack.equipmentModels ?? []);
   const world = buildWorld(pack, opts);

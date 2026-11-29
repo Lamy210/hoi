@@ -321,6 +321,8 @@ export interface WorldState {
 
   // ランタイム（セーブ対象外）
   runtime: {
+    /** Scenario event definitions, copied per world and restored from its pack. */
+    eventDefs: readonly import('../scenario/types').EventDef[];
     /** Immutable scenario-derived port capacity index; not persisted. */
     portCapacities?: number[];
     supplyEff: number[]; // province → 0..1（controller国に対する効率）
