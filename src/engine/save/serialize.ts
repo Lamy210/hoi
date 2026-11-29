@@ -471,6 +471,8 @@ function deserializeWorldInternal(buf: Uint8Array, pack: Pack): LoadResult {
     nextTreatyId: s.counters.nextTreatyId ?? 1,
     runtime: {
       eventDefs: structuredClone(pack.events ?? []),
+      techDefs: structuredClone(pack.techs ?? []),
+      equipmentModels: structuredClone(pack.equipmentModels ?? []),
       portCapacities:portCapacitiesFromPack(pack),
       supplyEff: new Array<number>(provCount).fill(0),
       graphEff: new Map<number, number[]>(),

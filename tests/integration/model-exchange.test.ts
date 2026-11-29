@@ -15,7 +15,7 @@ const dispatch=(w:Awaited<ReturnType<typeof createTestEngine>>['world'],seq:numb
   }])[0];
 const addWarehouse=(w:Awaited<ReturnType<typeof createTestEngine>>['world'],c:number,
   modelId:string,amount:number)=>{
-  const category=equipmentModels().find(m=>m.id===modelId)!.category;
+  const category=equipmentModels(w).find(m=>m.id===modelId)!.category;
   adjustWarehouse(w,c,category,amount);
   creditModelWarehouse(w,c,modelId,amount);
 };

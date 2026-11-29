@@ -39,7 +39,7 @@ function categoryCombatFactor(w:WorldState,unitId:number,category:EquipmentCateg
  * reflects identifiable held types; older unclassified holdings stay neutral.
  */
 export function issuedModelCombatFactor(w:WorldState,u:Unit,side:EquipmentCombatSide):number {
-  const models=new Map(equipmentModels().map(m=>[m.id,m]));
+  const models=new Map(equipmentModels(w).map(m=>[m.id,m]));
   const inf=categoryCombatFactor(w,u.id,'infantry',u.infEquipment,side,models);
   const art=categoryCombatFactor(w,u.id,'artillery',u.artEquipment,side,models);
   const infantryPresent=u.infEquipment>0;
@@ -61,14 +61,14 @@ export function operationalCombatTechBonus(w:WorldState,c:number,key:
   Extract<TechModKey,'infantryAttack'|'infantryDefense'|'artilleryAttack'>):number {
   const done=new Set(w.research[c]?.done??[]);
   const weaponCategory:EquipmentCategory=key==='artilleryAttack'?'artillery':'infantry';
-  const weaponUnlocks=new Set(equipmentModels()
+  const weaponUnlocks=new Set(equipmentModels(w)
     .filter(m=>m.category===weaponCategory&&m.unlockTechId)
     .map(m=>m.unlockTechId!));
   // Baseline standardization is itself a weapon unlock but the starting
   // 1990 rifle intentionally has no required unlockTechId in the catalog.
   if(key==='infantryAttack')weaponUnlocks.add('small-arms-standard');
   let bonus=0;
-  for(const def of techDefs()){
+  for(const def of techDefs(w)){
     if(!done.has(def.id)||weaponUnlocks.has(def.id))continue;
     bonus+=def.mods[key]??0;
   }

@@ -9,15 +9,9 @@ export const MAX_ACTIVE_RESEARCH = 2;
 export const TECH_MOD_KEYS = ['factoryOutput', 'orgRegen', 'supplyRadius', 'researchRate', 'living', 'infantryAttack', 'infantryDefense', 'artilleryAttack'] as const;
 export type TechModKey = (typeof TECH_MOD_KEYS)[number];
 
-let packTechs: TechDef[] = [];
-
-/** パックの技術定義を登録（createEngineで1回・冪等） */
-export function setTechDefs(defs: TechDef[]): void {
-  packTechs = defs;
-}
-
-export function techDefs(): TechDef[] {
-  return packTechs;
+/** シナリオ固有の技術定義。呼び出し元worldの参照のみ。 */
+export function techDefs(w: WorldState): readonly TechDef[] {
+  return w.runtime.techDefs;
 }
 
 /** 完了技術の修飾子の一元参照点（他システムは参照のみ・spec） */
@@ -26,7 +20,7 @@ export function techMods(w: WorldState, country: number, key: TechModKey): numbe
   if (!st) return 0;
   let total = 0;
   for (const id of st.done) {
-    const def = packTechs.find((t) => t.id === id);
+    const def = techDefs(w).find((t) => t.id === id);
     if (def && def.mods[key]) total += def.mods[key];
   }
   return total;
@@ -57,7 +51,7 @@ export function registerResearchSystem(): void {
         const st = w.research[c];
         const rp = researchPointsPerDay(w, c);
         for (const act of st.active) {
-          const def = packTechs.find((t) => t.id === act.id);
+          const def = techDefs(w).find((t) => t.id === act.id);
           if (!def) continue;
           act.progress += rp / researchEraPenalty(currentYear, def.year);
           if (act.progress >= def.days) {
@@ -66,7 +60,7 @@ export function registerResearchSystem(): void {
         }
         const before = st.active.length;
         st.active = st.active.filter((a) => {
-          const def = packTechs.find((t) => t.id === a.id);
+          const def = techDefs(w).find((t) => t.id === a.id);
           return def ? a.progress < def.days : false;
         });
         if (st.active.length !== before) {

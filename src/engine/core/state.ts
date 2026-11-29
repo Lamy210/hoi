@@ -323,6 +323,9 @@ export interface WorldState {
   runtime: {
     /** Scenario event definitions, copied per world and restored from its pack. */
     eventDefs: readonly import('../scenario/types').EventDef[];
+    /** Scenario-local catalogs; not serialized, rebuilt from the pinned pack. */
+    techDefs: readonly import('../scenario/types').TechDef[];
+    equipmentModels: readonly import('../scenario/types').EquipmentModelDef[];
     /** Immutable scenario-derived port capacity index; not persisted. */
     portCapacities?: number[];
     supplyEff: number[]; // province → 0..1（controller国に対する効率）

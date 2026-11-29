@@ -12,8 +12,6 @@ import { buildUiMeta, buildUiSnapshot, type UiMeta, type UiSnapshot } from './ui
 import { ORG_REGEN_BASE, unitCombatTrace, type PowerContrib } from './systems/combat';
 import { SUPPLY_RADIUS_KM, dijkstraFrom } from './systems/logistics';
 import { registerEventsSystem } from './systems/events';
-import { setTechDefs } from './systems/research';
-import { setEquipmentModels } from './military/equipmentCatalog';
 import { relationContributors } from './diplomacy/treaties';
 import { getRelation } from './core/state';
 import type { Pack } from './scenario/types';
@@ -68,10 +66,8 @@ export interface CreateEngineOptions {
 
 export function createEngine(pack: Pack, opts: CreateEngineOptions): Engine {
   ensureSystemsRegistered();
-  // パック同梱のイベントと技術（冪等登録）
+  // システムの実装のみ共通登録。カタログはbuild/load時にworldへ保持。
   registerEventsSystem();
-  setTechDefs(pack.techs ?? []);
-  setEquipmentModels(pack.equipmentModels ?? []);
   const world = buildWorld(pack, opts);
   world.epochDays = daysFromCivil(pack.manifest.epoch[0], pack.manifest.epoch[1], pack.manifest.epoch[2]);
 
