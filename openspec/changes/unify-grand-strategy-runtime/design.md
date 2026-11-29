@@ -46,3 +46,6 @@ region graph CSR/隣接配列、Map索引、dirty revision、補給多始点Dijk
 
 ## 18. 数値バランスと因果関係
 `contracts/balance-and-feedback.md` にCR-37〜48、効果の単一適用、数値単位、180日合成ショック試算、占領政策感度、BAL-01〜10の検証を追加。統合世代では§18の詳細契約を旧仮説より優先し、現行モード§15/16は維持する。個別パラメータはpackで固定し、試算を実ゲーム合格と扱わない。
+
+## 19. 国家規模・戦略選択・検証ハーネス
+`contracts/strategic-balance.md` に国家規模、兵器の予算別比較、戦争持続性、占領の費用対効果、AIの探索と支配戦略検出を定義する。`npm run balance -- --days 180` は既存strategy参照Tickを呼び出す診断ハーネスであり、第三のゲームエンジンではない。現行WorldStateの長期安定性テストや統合世代のBAL-04を置き換えない。

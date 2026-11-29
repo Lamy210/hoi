@@ -28,8 +28,9 @@ export function studySlots(industrialScore:number,literacy:number,infra:number,b
 }
 export function researchPerDay(n:Nation,infra:number):number{
   const researchers=nonnegative(n.population.researchers);
-  return Math.max(0.05,researchers*0.003*clamp(n.literacy,0,1)*
-    (0.3+0.7*clamp(n.education,0,1))*(0.5+0.5*clamp(infra,0,1)));
+  // No free RP floor: even a small country must allocate actual researchers.
+  return researchers*0.003*clamp(n.literacy,0,1)*
+    (0.3+0.7*clamp(n.education,0,1))*(0.5+0.5*clamp(infra,0,1));
 }
 export function researchAhead(year:number,techYear:number):number{
   const d=Math.max(0,techYear-year);

@@ -13,6 +13,7 @@
     "test:e2e": "vite build --mode e2e && playwright test",
     "test:pages": "playwright test --config playwright.pages.config.ts",
     "bench": "tsx tools/bench.ts",
+    "balance": "tsx tools/balance.ts",
     "pipeline": "node tools/pipeline/build-scenario.mjs"
   },
   "dependencies": {
