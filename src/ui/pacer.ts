@@ -33,9 +33,9 @@ export function startPacer(): void {
     credit += (SPEED_TICKS_PER_SEC[st.speed] ?? 0) * dt;
     const ticks = Math.floor(credit);
     if (ticks < 1) return;
+    if (!engineClient.step(ticks, st.lastAlertId)) return;
     credit -= ticks;
     awaitingSnapshot = true;
-    engineClient.step(ticks, st.lastAlertId);
     timer = setTimeout(() => {
       if (awaitingSnapshot) {
         // 同一要求の応答を待機し続け、未完了のままtickを重複送信しない。
