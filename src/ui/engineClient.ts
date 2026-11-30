@@ -180,11 +180,13 @@ export class EngineClient {
       const error = new Error(err.message || 'Worker error');
       this.dispose();
       appStore.set({ statusMessage: error.message, speed: 0 });
+      this.onSnapshotHook?.();
     };
     worker.onmessageerror = () => {
       if (this.worker !== worker) return;
       this.dispose();
       appStore.set({ statusMessage: 'Worker message error', speed: 0 });
+      this.onSnapshotHook?.();
     };
     try {
       const m = await this.request({ type: 'initPack', pack, opts }, 'ready', 30000);
@@ -224,9 +226,9 @@ export class EngineClient {
       // cannot be synchronized safely. Stop instead of retrying unknown work.
       if (m.stepFatal) {
         this.dispose();
-        this.onSnapshotHook?.();
       }
       appStore.set({ statusMessage: String(m.message), speed: 0 });
+      if (m.stepFatal) this.onSnapshotHook?.();
     }
   }
 

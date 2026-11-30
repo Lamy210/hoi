@@ -52,8 +52,8 @@ self.onmessage = async (ev: MessageEvent) => {
         break;
       }
       case 'step': {
-        if (!engine) return;
-        const result = runTickBatch(engine, msg.ticks ?? 1);
+        if (!engine) throw new Error('Engine not initialized');
+        const result = runTickBatch(engine, msg.ticks === undefined ? 1 : msg.ticks);
         // A failed day is rolled back; earlier days remain committed.
         // Always acknowledge the step with the committed snapshot and count.
         let warning: string | undefined;
