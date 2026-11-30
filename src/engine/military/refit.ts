@@ -5,6 +5,7 @@ import { customTemplateStats, type CustomTemplateRevision } from './customTempla
 import type { TemplateStats } from './templateStats';
 import { adjustWarehouse } from '../systems/modelWarehouse';
 import { trimUnitEquipment } from '../systems/issuedEquipment';
+import { spendableManpower, capCountryManpower } from '../systems/population';
 
 export const MAX_BATCH_REFIT = 100;
 export type ResourceAmounts = [manpower: number, infantry: number, artillery: number];
@@ -55,7 +56,7 @@ export function planBatchRefit(w: WorldState, country: number, unitIds: unknown,
   const stats = customTemplateStats(rev);
   const amounts = calculateRefitResources(selected, stats);
   const stock: ResourceAmounts = [
-    w.countries.manpowerPool[country],
+    spendableManpower(w,country),
     w.countries.infEquipmentStock[country],
     w.countries.artEquipmentStock[country],
   ];
@@ -68,6 +69,7 @@ export function planBatchRefit(w: WorldState, country: number, unitIds: unknown,
 /** チェック済み計画を一括で適用する。資源台帳は全師団変更後に1度だけ更新。 */
 export function applyBatchRefit(w: WorldState, country: number, plan: RefitBatch): void {
   const { units, stats, revision, amounts } = plan;
+  capCountryManpower(w,country);
   const capacity: ResourceAmounts = [stats.manpower, stats.infantry, stats.artillery];
   for (const u of units) {
     const held: ResourceAmounts = [u.manpower, u.infEquipment, u.artEquipment];
@@ -85,6 +87,8 @@ export function applyBatchRefit(w: WorldState, country: number, plan: RefitBatch
     delete u.templateId;
   }
   w.countries.manpowerPool[country] -= amounts.net[0];
+  // Returned excess becomes unavailable under the transitional aggregate rule.
+  capCountryManpower(w,country);
   adjustWarehouse(w,country,'infantry',-amounts.net[1]);
   adjustWarehouse(w,country,'artillery',-amounts.net[2]);
 }

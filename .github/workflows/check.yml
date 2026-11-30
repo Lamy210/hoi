@@ -37,6 +37,7 @@ jobs:
       - run: npx playwright install --with-deps chromium
       - run: npm run test:pages
       - run: npx openspec validate pop-cohort-transitions --strict
+      - run: npx openspec validate live-manpower-spending-gate --strict
       - run: npx openspec validate pop-cohort-projection --strict
       - run: npx openspec validate integer-province-population --strict
       - run: npx openspec validate live-labor-allocation --strict

@@ -44,7 +44,7 @@ export function manpowerBudgets(w:WorldState):ManpowerBudget[]{
     const r=rows[c];
     r.mobilizationLimit=w.countries.alive[c]?r.recruitablePopulation*MOBILIZATION_RATES[w.laws[c].conscription]:0;
     r.freeLimit=Math.max(0,r.mobilizationLimit-r.deployed-r.training);
-    // 診断用推定値。既存の工業生産・税収にはまだ乗算しない。
+    // 集約民間労働力の推定。工業・研究・建設の配分入力（税収は未接続）。
     r.civilianWorkforceEstimate=w.countries.alive[c]?Math.max(0,
       r.recruitablePopulation*WORKFORCE_RATE-r.deployed-r.training-w.countries.manpowerPool[c]):0;
   }
@@ -71,6 +71,16 @@ export function replenishManpower(w:WorldState,budgets=manpowerBudgets(w)):void{
 }
 
 /** Reconcile availability; never delete deployed/reserved personnel. */
+/** Read-only spending ceiling. The existing pool is a mobilized aggregate,
+ * but under the transitional rules any excess over freeLimit is unavailable.
+ * No new personnel are created by a query or a rejected command. */
+export function spendableManpower(w:WorldState,c:number):number {
+  if(!w.countries.alive[c])return 0;
+  return Math.max(0,Math.min(w.countries.manpowerPool[c],manpowerBudgets(w)[c].freeLimit));
+}
+export function capCountryManpower(w:WorldState,c:number):void{
+  w.countries.manpowerPool[c]=spendableManpower(w,c);
+}
 export function capManpowerPools(w:WorldState,budgets=manpowerBudgets(w)):void {
   for(let c=0;c<budgets.length;c++)
     w.countries.manpowerPool[c]=Math.max(0,Math.min(budgets[c].freeLimit,w.countries.manpowerPool[c]));

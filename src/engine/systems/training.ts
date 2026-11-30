@@ -5,6 +5,7 @@ import {trainingSpec} from '../military/customTemplates';
 import {adjustWarehouse,creditModelWarehouse} from './modelWarehouse';
 import {attributeEquipment,deployAttributedEquipment,releaseEquipmentAttribution} from './issuedEquipment';
 import type {TrainingOrder} from '../military/templates';
+import {capManpowerPools} from './population';
 
 /** Queued orders have not consumed resources; active/ready orders have full reservations. */
 export function refundTraining(w:WorldState,order:TrainingOrder):void {
@@ -55,6 +56,11 @@ export function tickTraining(w:WorldState):void {
     }
     remaining.push(order);
   }
+  // Publish the post-refund/post-deployment queue before computing the cap.
+  // A deployed order must no longer count as training, and a cancelled order
+  // must not temporarily inflate the pool available for a new reservation.
+  w.trainingQueue=[...remaining,...queued];
+  capManpowerPools(w);
   // Fairness and determinism: higher priority first, then the reserved Unit ID.
   queued.sort((a,b)=>(b.priority??5)-(a.priority??5)||a.id-b.id);
   for(const order of queued){
