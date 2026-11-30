@@ -12,6 +12,7 @@ import { validateModelProductionLedger } from '../systems/modelProductionLedger'
 import { validateModelWarehouse } from '../systems/modelWarehouse';
 import { validateIssuedEquipment } from '../systems/issuedEquipment';
 import { hashWorld } from '../core/hash';
+import { CURRENT_RULESET_VERSION, isCurrentRuleset } from '../core/ruleset';
 import type { WorldState } from '../core/state';
 import { buildAdjacency } from '../map/adjacency';
 import { recomputeSupply } from '../systems/logistics';
@@ -19,15 +20,17 @@ import {portCapacitiesFromPack} from '../naval/portDefense';
 import { packFingerprint, scenarioFingerprint } from '../scenario/loader';
 import type { Pack } from '../scenario/types';
 
-export const SAVE_SCHEMA_VERSION = 22;
+export const SAVE_SCHEMA_VERSION = 23;
 
 export interface SaveHeader {
   v: number;
   schema: string;
   packId: string;
   schemaFingerprint: string;
-  /** Required for v22; old saves contain only the legacy schemaFingerprint. */
+  /** Required from v22; earlier saves have only the legacy schemaFingerprint. */
   scenarioFingerprint?: string;
+  /** Required from v23. Independent of scenario and serialization format. */
+  rulesetVersion?: string;
   seed: number;
   tick: number;
   epochDays: number;
@@ -139,6 +142,7 @@ function packStores(w: WorldState): Record<string, unknown> {
 }
 
 export function serializeWorld(w: WorldState, pack: Pack): Uint8Array {
+  if (!isCurrentRuleset(w.runtime.rulesetVersion)) throw new Error('world ruleset does not match engine');
   const fingerprint = scenarioFingerprint(pack);
   if (fingerprint !== w.runtime.scenarioFingerprint) throw new Error('scenario changed since world creation');
   const header: SaveHeader = {
@@ -147,6 +151,7 @@ export function serializeWorld(w: WorldState, pack: Pack): Uint8Array {
     packId: pack.manifest.id,
     schemaFingerprint: packFingerprint(pack),
     scenarioFingerprint: fingerprint,
+    rulesetVersion: w.runtime.rulesetVersion,
     seed: w.seed,
     tick: w.tick,
     epochDays: w.epochDays,
@@ -195,8 +200,13 @@ function deserializeWorldInternal(buf: Uint8Array, pack: Pack): LoadResult {
   if (!isRecord(blob)) return { world: null, violations: ['invalid save root'] };
   const h = blob.header;
   if (!isRecord(h)) return { world: null, violations: ['header missing or invalid'] };
-  if (h.v !== SAVE_SCHEMA_VERSION && h.v !== 21 && h.v !== 20 && h.v !== 19 && h.v !== 18 && h.v !== 17 && h.v !== 16 && h.v !== 15 && h.v !== 14 && h.v !== 13 && h.v !== 12 && h.v !== 11 && h.v !== 10 && h.v !== 9 && h.v !== 8 && h.v !== 7 && h.v !== 6 && h.v !== 5 && h.v !== 4) violations.push('unsupported save version: ' + h.v);
+  if (h.v !== SAVE_SCHEMA_VERSION && h.v !== 22 && h.v !== 21 && h.v !== 20 && h.v !== 19 && h.v !== 18 && h.v !== 17 && h.v !== 16 && h.v !== 15 && h.v !== 14 && h.v !== 13 && h.v !== 12 && h.v !== 11 && h.v !== 10 && h.v !== 9 && h.v !== 8 && h.v !== 7 && h.v !== 6 && h.v !== 5 && h.v !== 4) violations.push('unsupported save version: ' + h.v);
   if (h.schema !== 'orbis-save') violations.push('unknown schema: ' + h.schema);
+  // v4–22 have no authenticated ruleset identity. Preserve their existing
+  // development migration path; if a version is supplied, never ignore it.
+  if ((h.v >= 23 || h.rulesetVersion !== undefined) && !isCurrentRuleset(h.rulesetVersion)) {
+    violations.push('unsupported ruleset version');
+  }
   if (h.packId !== pack.manifest.id) violations.push('pack mismatch: ' + h.packId + ' != ' + pack.manifest.id);
   const fingerprint = scenarioFingerprint(pack);
   // v22 uses canonical content, not legacy key-order-sensitive maritime JSON.
@@ -480,6 +490,7 @@ function deserializeWorldInternal(buf: Uint8Array, pack: Pack): LoadResult {
     nextTreatyId: s.counters.nextTreatyId ?? 1,
     runtime: {
       scenarioFingerprint: fingerprint,
+      rulesetVersion: CURRENT_RULESET_VERSION,
       eventDefs: structuredClone(pack.events ?? []),
       techDefs: structuredClone(pack.techs ?? []),
       equipmentModels: structuredClone(pack.equipmentModels ?? []),

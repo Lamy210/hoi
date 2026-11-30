@@ -3,6 +3,7 @@
 import { applyCommands } from './core/command';
 import { registerAllCommands } from './commands';
 import { hashWorld } from './core/hash';
+import { isCurrentRuleset } from './core/ruleset';
 import { runAtomicTick } from './core/tickTransaction';
 import { daysFromCivil, civilFromDays } from './clock/date';
 import { monthlyOffset, registerSystem, runDailySystems, runMonthlySystems, runWeeklySystems } from './core/scheduler';
@@ -94,6 +95,7 @@ export function createEngine(inputPack: Pack, opts: CreateEngineOptions): Engine
     pack,
     world,
     stepTick() {
+      if (!isCurrentRuleset(world.runtime.rulesetVersion)) throw new Error('world ruleset does not match engine');
       if (atomicTicks) runAtomicTick(world, executeTick);
       else executeTick();
     },

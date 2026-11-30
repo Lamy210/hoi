@@ -47,16 +47,17 @@ describe('save scenario content identity',()=>{
     const relationOrder={...pack,relations:Object.fromEntries(Object.entries(pack.relations).reverse())};
     expect(scenarioFingerprint(relationOrder)).not.toBe(scenarioFingerprint(pack));
   });
-  it('requires v22 fingerprint and migrates a genuine v21-shaped header',async()=>{
+  it('requires scenario fingerprint from v22 and migrates a genuine v21-shaped header',async()=>{
     const pack=await loadTestPack();
     const e=createEngine(pack,opts),saved=e.serialize();
-    expect(SAVE_SCHEMA_VERSION).toBe(22);
+    expect(SAVE_SCHEMA_VERSION).toBe(23);
     const old=decode(saved) as Blob;
     expect(old.header.scenarioFingerprint).toBe(scenarioFingerprint(pack));
     delete old.header.scenarioFingerprint;
     old.payloadChecksum=savePayloadChecksum(old.header,old.stores);
     expect(deserializeWorld(encode(old),pack).violations).toContain('scenario content changed since save');
     old.header.v=21;
+    delete old.header.rulesetVersion;
     old.payloadChecksum=savePayloadChecksum(old.header,old.stores);
     expect(e.loadFrom(encode(old)).ok).toBe(true);
     expect((decode(e.serialize()) as Blob).header.scenarioFingerprint).toBe(scenarioFingerprint(pack));
