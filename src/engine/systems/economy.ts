@@ -11,6 +11,7 @@ import { lawLivingBonus } from './politics';
 import { activeWarBetween } from '../core/state';
 import { activeTreatyBetween } from '../diplomacy/treaties';
 import { transferWarehouse } from './modelWarehouse';
+import { laborBudget } from './labor';
 
 export const GOODS = ['infEquipment', 'artEquipment', 'food', 'consumer'] as const;
 export const BASE_PRICES = [1.0, 5.0, 0.5, 1.0];
@@ -85,10 +86,9 @@ export function tickEconomyDaily(w: WorldState): void {
       + techMods(w, c, 'living') + lawLivingBonus(w, c) - (upkeepPenalty < 1 ? 0.05 : 0);
     w.livingStandard[c] = clamp(raw, 0, 1);
     // 失業率（労働人口=pop×0.55、雇用=サービス基礎雇用(workforce×0.9)＋軍需工場×10,000＋建設ペイロール）
-    const workforce = pop * 0.55;
-    const employed = workforce * 0.9 + w.countries.milFactories[c] * 10000
-      + w.constructionQueue.filter((pr) => pr.country === c && !pr.paused).length * 5000;
-    w.unemployment[c] = workforce > 0 ? clamp(1 - employed / workforce, 0, 1) : 0;
+    const labor=laborBudget(w,c);
+    // Transitional unallocated civilian capacity ratio, not a labor-force survey.
+    w.unemployment[c] = labor.available>0 ? labor.unallocated/labor.available : 0;
     // 識字率（教育配分）
     w.literacy[c] = Math.min(0.99, w.literacy[c] + w.budgetEdu[c] * LITERACY_RATE);
   }

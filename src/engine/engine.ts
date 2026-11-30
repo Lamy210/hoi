@@ -5,6 +5,7 @@ import { registerAllCommands } from './commands';
 import { hashWorld } from './core/hash';
 import { isCurrentRuleset } from './core/ruleset';
 import { capManpowerPools } from './systems/population';
+import { withDailyLabor } from './systems/labor';
 import { runAtomicTick } from './core/tickTransaction';
 import { daysFromCivil, civilFromDays } from './clock/date';
 import { monthlyOffset, registerSystem, runDailySystems, runMonthlySystems, runWeeklySystems } from './core/scheduler';
@@ -87,7 +88,7 @@ export function createEngine(inputPack: Pack, opts: CreateEngineOptions): Engine
     // 2) 時間進行
     world.tick++;
     // 3) 日次・週次・月次システム（各システムが自分のoffset判定を行う）
-    runDailySystems(world);
+    withDailyLabor(world,()=>runDailySystems(world));
     // Reconcile after laws and events, before monthly anchors.
     capManpowerPools(world);
     runWeeklySystems(world);

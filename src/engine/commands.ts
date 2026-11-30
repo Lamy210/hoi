@@ -888,6 +888,7 @@ export function registerAllCommands(): void {
       const country = actorCountry(w, issuer);
       if (country === null) return 'badIssuer';
       if (!Number.isInteger(prov) || prov < 0 || prov >= w.prov.count) return 'badProvince';
+      if (w.prov.owner[prov] !== country) return 'notYourCountry';
       if (w.prov.controller[prov] !== country) return 'notControlledByYou';
       if (type !== 'milFactory' && type !== 'infra') return 'badParams';
       if (type === 'infra' && w.prov.infra[prov] >= 10) return 'badParams';

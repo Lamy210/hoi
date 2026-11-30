@@ -1,6 +1,7 @@
 // 建設システム（phase3-construction）。建物レベルの更新は本システム経由のみ（spec）。
 import type { WorldState } from '../core/state';
 import { registerSystem } from '../core/scheduler';
+import { laborBudget } from './labor';
 
 export const COST_MILFACTORY = 8000;
 export const COST_INFRA = 5000;
@@ -18,6 +19,9 @@ export function registerConstructionSystem(): void {
     fn: (w) => {
       for (const pr of w.constructionQueue) {
         if (!w.countries.alive[pr.country]) continue;
+        // Ownership, control and staffing are required at execution.
+        if(w.prov.owner[pr.prov]!==pr.country||w.prov.controller[pr.prov]!==pr.country||
+          !laborBudget(w,pr.country).staffedProjects.includes(pr.id)) {pr.paused=true;continue;}
         // 待機からの再開（資金回復時）— baseline「待機→資金回復で進行再開」
         const perDay = pr.cost / pr.daysTotal;
         if (pr.paused) {
