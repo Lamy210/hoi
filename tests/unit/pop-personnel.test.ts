@@ -50,6 +50,19 @@ describe('integer personnel reservation batches',()=>{
     expect(()=>applyPersonnelBatch(rows,[],[reserve('a','r1',30),{eventId:'d',tick:1,kind:'transfer',fromReservationId:'r1',reservationId:'r2',assignment:{kind:'unit',id:'U'},count:30}],1)).toThrow('unknown reservation');
     expect(()=>applyPersonnelBatch(t.cohorts,t.reservations,[release,{eventId:'k',tick:2,kind:'death',fromReservationId:'r1',count:1}],2)).toThrow('overdraw');
   });
+  it('does not let one unit consume another unit\'s slice sharing the same cohort',()=>{
+    const t=train();
+    const d=applyPersonnelBatch(t.cohorts,t.reservations,[
+      {eventId:'a',tick:2,kind:'transfer',fromReservationId:'r1',reservationId:'r2',assignment:{kind:'unit',id:'U1'},count:15},
+      {eventId:'b',tick:2,kind:'transfer',fromReservationId:'r1',reservationId:'r3',assignment:{kind:'unit',id:'U2'},count:25},
+    ],2);
+    expect(d.cohorts.find(x=>x.status==='deployed')?.count).toBe(40);
+    expect(()=>applyPersonnelBatch(d.cohorts,d.reservations,[{eventId:'k',tick:3,kind:'death',fromReservationId:'r2',count:16}],3)).toThrow('reservation overdraw');
+    expect(()=>applyPersonnelBatch(d.cohorts,d.reservations,[{eventId:'x',tick:3,kind:'transfer',fromReservationId:'r2',reservationId:'r2',assignment:{kind:'recovery',id:'H'},count:15}],3)).toThrow('reservation ID');
+    const result=applyPersonnelBatch(d.cohorts,d.reservations,[{eventId:'k',tick:3,kind:'death',fromReservationId:'r2',count:15}],3);
+    expect(result.reservations.map(r=>[r.id,r.count])).toEqual([['r3',25]]);
+    expect(result.populationAfter).toBe(85);
+  });
   it('rejects orphaned, undercounted or duplicated military reservations',()=>{
     const t=train(),r=t.reservations[0];
     for(const ledger of [[],[{...r,count:39}],[r,r],[{...r,assignment:{kind:'unit' as const,id:'U'}}]]){
