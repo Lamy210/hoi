@@ -382,6 +382,12 @@ export function BudgetPanel({ initialTab = 'budget' }: { initialTab?: 'budget' |
             <div className="kv"><span className="k">{t(lang, 'budget.stability')}</span><span>{Math.round(player.stability * 100)}%</span></div>
             <div className="kv"><span className="k">{t(lang, 'budget.living')}</span><span data-testid="living">{Math.round(player.livingStandard * 100)}%（{t(lang, 'budget.unemp')} {Math.round(player.unemployment * 100)}%）</span></div>
             <div className="kv"><span className="k">{t(lang, 'prod.infStock')}</span><span>{fmtNumber(lang, player.infEquipmentStock)}</span></div>
+            <div data-testid="labor-budget" className="panel-section">
+              <b>{lang==='ja'?'民間労働力配分（推定）':'Estimated civilian labor allocation'}</b>
+              {([['available','民間労働力','Available'],['industry','工業','Industry'],['researchers','研究','Research'],['construction','建設','Construction'],['services','サービス等','Services and other'],['unallocated','未配分','Unallocated']] as const).map(([key,ja,en])=>
+                <div className="kv" key={key}><span>{lang==='ja'?ja:en}</span><span data-testid={'labor-'+key}>{fmtNumber(lang,player.laborBudget[key])}</span></div>)}
+              <small>{lang==='ja'?'工業・研究充足率':'Industry / research staffing'}: {Math.round(player.laborBudget.industryFill*100)}% / {Math.round(player.laborBudget.researchFill*100)}%</small>
+            </div>
             <div className="muted" style={{ marginTop: 8 }}>{t(lang, 'budget.note')}</div>
           </div>
         )}
