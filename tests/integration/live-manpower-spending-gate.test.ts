@@ -5,6 +5,7 @@ import {manpowerBudgets,spendableManpower} from '../../src/engine/systems/popula
 import {tickTraining} from '../../src/engine/systems/training';
 import {reinforceIdleUnits} from '../../src/engine/systems/reinforcement';
 import {hashWorld} from '../../src/engine/core/hash';
+import {reconcileOwnedPopulation} from '../../src/engine/core/populationLedger';
 import {CURRENT_RULESET_VERSION} from '../../src/engine/core/ruleset';
 
 async function setup(){
@@ -18,6 +19,7 @@ async function setup(){
   const shrink=()=>{
     for(let i=0;i<w.prov.count;i++)if(w.prov.owner[i]===c&&i!==p)w.prov.controller[i]=(c+1)%w.countries.count;
     w.prov.population[p]=1;
+    reconcileOwnedPopulation(w);
   };
   return {e,w,c,p,issue,shrink};
 }
@@ -91,6 +93,16 @@ describe('live spending gates for manpower',()=>{
     reinforceIdleUnits(w,new Set());
     expect(unit.manpower).toBe(before);
     expect(w.countries.manpowerPool[c]).toBe(0);
+  });
+  it('rejects expansion refit with an over-cap pool',async()=>{
+    const {w,c,p,issue,shrink}=await setup();
+    expect(issue('createTemplate',{name:'Large',battalionIds:Array(25).fill('infantry-v1'),supportIds:[]}).ok).toBe(true);
+    const t=w.customTemplates[0],unit=w.units.find(u=>u.owner===c&&!u.destroyed)!;
+    unit.loc=p;unit.path=[];unit.encircled=false;
+    shrink();
+    const before=JSON.stringify([unit,w.countries.manpowerPool[c],w.countries.infEquipmentStock[c],w.countries.artEquipmentStock[c]]);
+    expect(issue('refitUnit',{unitId:unit.id,templateId:t.templateId,revision:t.revision}).reason).toBe('insufficientManpower');
+    expect(JSON.stringify([unit,w.countries.manpowerPool[c],w.countries.infEquipmentStock[c],w.countries.artEquipmentStock[c]])).toBe(before);
   });
   it('uses the new live ruleset for changed spending semantics',()=>{
     expect(CURRENT_RULESET_VERSION).not.toBe('orbis-live-5');
