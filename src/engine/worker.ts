@@ -2,6 +2,7 @@
 // 上り: コマンド（検証はエンジン内）。下り: 差分スナップショット。トレースはオンデマンド。
 import { createEngine, type Engine, type TraceRequest } from './engine';
 import { civilFromDays } from './clock/date';
+import { runTickBatch } from './core/tickBatch';
 import { previewTemplate } from './military/templateStats';
 import {diagnoseGarrisonRoutes} from './military/garrisonRouteDiagnostics';
 import type { Pack } from './scenario/types';
@@ -24,9 +25,9 @@ const post = (msg: unknown, transfer?: Transferable[]): void => {
   (self as unknown as Worker).postMessage(msg, transfer ?? []);
 };
 
-async function postSnapshot(sinceAlertId: number, appliedPlayerCommands = 0): Promise<void> {
+async function postSnapshot(sinceAlertId: number): Promise<void> {
   if (!engine) return;
-  post({ type: 'snapshot', snap: engine.getUiSnapshot(sinceAlertId), appliedPlayerCommands });
+  post({ type: 'snapshot', snap: engine.getUiSnapshot(sinceAlertId), appliedPlayerCommands: 0 });
 }
 
 self.onmessage = async (ev: MessageEvent) => {
@@ -37,7 +38,8 @@ self.onmessage = async (ev: MessageEvent) => {
       case 'initPack': {
         // パックはメインスレッドで検証済み（http: fetch+checksum / file: 静的インポート）
         pack = msg.pack as Pack;
-        engine = createEngine(pack, msg.opts);
+        // The playable pack is benchmarked; protect each committed day.
+        engine = createEngine(pack, { ...msg.opts, atomicTicks: true });
         playerSeq = 1;
         await postSnapshot(0);
         reply({ type: 'ready', meta: engine.getUiMeta() });
@@ -51,16 +53,21 @@ self.onmessage = async (ev: MessageEvent) => {
       }
       case 'step': {
         if (!engine) return;
-        const n: number = msg.ticks ?? 1;
-        const appliedPlayerCommands = n > 0 ? engine.world.runtime.commandsSinceLastTick.filter(c => c.issuer === 'player').length : 0;
-        for (let i = 0; i < n; i++) engine.stepTick();
-        // 月初で自動セーブ（save-system仕様）
+        const result = runTickBatch(engine, msg.ticks ?? 1);
+        // A failed day is rolled back; earlier days remain committed.
+        // Always acknowledge the step with the committed snapshot and count.
+        let warning: string | undefined;
         const day = civilFromDays(engine.world.epochDays + engine.world.tick).d;
-        if (engine.world.tick > 0 && day === 1 && pack) {
-          const buf = engine.serialize();
-          post({ type: 'autosave', buf, tick: engine.world.tick, dateStr: engine.getUiSnapshot(0).dateStr }, [buf.buffer as ArrayBuffer]);
+        if (!result.error && result.completedTicks > 0 && day === 1 && pack) {
+          try {
+            const buf = engine.serialize();
+            post({ type: 'autosave', buf, tick: engine.world.tick, dateStr: engine.getUiSnapshot(0).dateStr }, [buf.buffer as ArrayBuffer]);
+          } catch (error) {
+            warning = 'Autosave failed: ' + String(error);
+          }
         }
-        await postSnapshot(msg.sinceAlertId ?? 0, appliedPlayerCommands);
+        post({ type: 'snapshot', snap: engine.getUiSnapshot(msg.sinceAlertId ?? 0),
+          stepComplete: true, ...result, warning });
         break;
       }
       case 'snapshot': {
@@ -115,7 +122,7 @@ self.onmessage = async (ev: MessageEvent) => {
         reply({ type: 'error', message: 'unknown message type: ' + msg.type });
     }
   } catch (err: any) {
-    reply({ type: 'error', message: String(err?.message ?? err), violations: err?.violations ?? undefined });
+    reply({ type: 'error', message: String(err?.message ?? err), violations: err?.violations ?? undefined, stepFatal: msg.type === 'step' });
   }
 };
 
