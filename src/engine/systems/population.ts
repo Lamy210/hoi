@@ -1,9 +1,10 @@
 // 人口と未配備人力の補充はこのシステムで一元管理する。
-// 現段階ではWorldStateの既存連続量を保持し、地域別整数POPへの移行は別途行う。
+// 州人口は整数正本。人力・個別兵員は既存連続量を維持する。
 import type { WorldState } from '../core/state';
 import { registerSystem } from '../core/scheduler';
 import { trainingSpec } from '../military/customTemplates';
 import { LAW_DEFS } from './politics';
+import { netPopulationChange, reconcileOwnedPopulation } from '../core/populationLedger';
 
 export const WORKFORCE_RATE = 0.55;
 export const MOBILIZATION_RATES = LAW_DEFS.conscription.map(law=>law.mobilization);
@@ -64,8 +65,7 @@ export function replenishManpower(w:WorldState,budgets=manpowerBudgets(w)):void{
   for(let c=0;c<w.countries.count;c++){
     if(!w.countries.alive[c]){w.countries.manpowerPool[c]=0;continue;}
     const r=budgets[c];
-    const controlShare=r.ownedPopulation>0?r.recruitablePopulation/r.ownedPopulation:0;
-    const growth=w.countries.population[c]*MANPOWER_RATE_MONTHLY/w.daysPerMonth*controlShare;
+    const growth=r.recruitablePopulation*MANPOWER_RATE_MONTHLY/w.daysPerMonth;
     w.countries.manpowerPool[c]=Math.max(0,Math.min(r.freeLimit,w.countries.manpowerPool[c]+growth));
   }
 }
@@ -77,20 +77,17 @@ export function capManpowerPools(w:WorldState,budgets=manpowerBudgets(w)):void {
 }
 
 export function tickPopulation(w:WorldState):void{
-  const monthly=w.tick%w.daysPerMonth===w.daysPerMonth-1;
   const atWar=new Set<number>();
   for(const war of w.wars)if(war.status!=='ended'){atWar.add(war.aggressor);atWar.add(war.defender);}
   const growth=w.countries.alive.map((alive,c)=>alive?
     0.0001+(w.livingStandard[c]-0.5)*0.0002-(atWar.has(c)?0.0001:0):0);
   for(let p=0;p<w.prov.count;p++){
     const c=w.prov.owner[p];
-    if(w.prov.controller[p]===c&&w.countries.alive[c])w.prov.population[p]*=1+growth[c];
+    if(w.prov.controller[p]===c&&w.countries.alive[c])
+      w.prov.population[p]+=netPopulationChange(w.prov.population[p],growth[c],w.seed,w.tick,w.prov.id[p]);
   }
-  const budgets=manpowerBudgets(w);
-  if(monthly)for(let c=0;c<w.countries.count;c++){
-    if(w.countries.alive[c])w.countries.population[c]=Math.round(budgets[c].ownedPopulation);
-  }
-  replenishManpower(w,budgets);
+  reconcileOwnedPopulation(w);
+  replenishManpower(w);
 }
 
 export function registerPopulationSystem():void{

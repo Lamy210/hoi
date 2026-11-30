@@ -39,6 +39,12 @@ UI: 国政ダッシュボード、選挙/議席、連立、閣僚、利益集団
 コマンド: setMobilizationPolicy, reservePersonnel, cancelTraining, demobilizeUnit, setLaborPriority, startEducation, setMigrationPolicy。内部move/deathイベントは外部コマンドから直接発行不可。
 UI: 州/国の人口ピラミッド、階級/職業、識字、失業、動員/損耗、移住、教育、不足診断。テストPOP-01 整数総和、02 同日二重予約、03 占領/法改定、04 死亡と療養、05 取消/配備/復員、06 労働排他、07 移住/教育。
 
+### 移行境界（#117 / #119）
+- #117の現行正本は整数州人口であり、国家人口は法的所有州合計。新しいPOP世代の国籍別人口とは異なる指標。割譲で所有州合計が変化しても国籍を自動変更しない。UI/APIでは所有人口・居住人口・国籍人口・支配人口を別名で投影する。
+- #117の純自然増減の確率丸めは暫定規則。完全POP世代では出生・自然死・戦死を明示別イベントにし、月次残差を保持する。純増減から出生数と死亡数を逆算して歴史を捏造しない。
+- #119の純粋な7次元cohort遷移では開始stockからの全引出しをまとめて検証する。同batchの出生・加齢・移住の着荷を再使用しない。永続event ID、軍務予約の同時更新、国籍/州IDの参照、移住政策と経路、残差の保存、UIはWorldState切替時に実装する。純粋モジュールを別の稼働人口正本にしない。
+- 年齢初期化比率はpackで明示し最大剰余法で整数分割する。成人率0.60は動員率校正基準であって全packの実人口統計を意味しない。
+
 ## ECO — 財政・市場・貿易
 Account(id, countryId, ownerType, balanceMinor), LedgerEntry(id, tick, debitAccountId, creditAccountId, amountMinor, sourceId), Debt(id, debtorAccountId, creditorAccountId, principalMinor, annualRateBps, dueTick, status), GoodDef(id, unit, quantum, basePriceMinor, category, recipeIds), MarketQuote(marketId, goodId, priceMinor, priorOffer, priorDemand), Order(id, buyer/seller, limitPrice, requested, reserved, priority, status), Shipment(id, orderId, routeId, quantity, escrow, departureTick, arrivalTick, lossQty, status)。
 現金は国庫・国別家計・企業・金融債権者・escrow間の移転のみ。初期シナリオ総額を固定、通貨発行は別拡張。税額=floor(課税対象実現所得×税率)、給与=実就業賃金、政府支出は承認予算・国庫の小さい方。税率は0..0.5を暫定維持。徴税と購入を同じ台帳で区別し、生活水準は前日確定収入を参照。債務元本は貸し手現金を原資とし、債権者/債務者で同額。利息=元本×年率×経過日/年日数、整数残差保存。返済不足は元本期限超過と未払利息を別属性で管理し、自動的な元本組入れ・未払利息への複利は禁止。再編は双方の元本を書き換える明示イベント（現金生成なし）。債務上限/信用評価はpackの比率、初期国庫赤字は自動借入しない。
