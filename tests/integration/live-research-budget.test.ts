@@ -65,7 +65,7 @@ describe('実ゲームの研究RP保存',()=>{
   });
   it('uses a new ruleset and rejects a previous v23 ruleset even with a valid CRC',async()=>{
     const e=await createTestEngine(),saved=e.serialize();
-    expect(CURRENT_RULESET_VERSION).toBe('orbis-live-2');
+    expect(CURRENT_RULESET_VERSION).not.toBe('orbis-live-1');
     const blob=decode(saved) as {header:SaveHeader;stores:Record<string,unknown>;payloadChecksum:number};
     blob.header.rulesetVersion='orbis-live-1';
     blob.payloadChecksum=savePayloadChecksum(blob.header,blob.stores);

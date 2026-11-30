@@ -4,6 +4,7 @@ import { applyCommands } from './core/command';
 import { registerAllCommands } from './commands';
 import { hashWorld } from './core/hash';
 import { isCurrentRuleset } from './core/ruleset';
+import { capManpowerPools } from './systems/population';
 import { runAtomicTick } from './core/tickTransaction';
 import { daysFromCivil, civilFromDays } from './clock/date';
 import { monthlyOffset, registerSystem, runDailySystems, runMonthlySystems, runWeeklySystems } from './core/scheduler';
@@ -80,12 +81,15 @@ export function createEngine(inputPack: Pack, opts: CreateEngineOptions): Engine
 
   function executeTick(): void {
     // 1) コマンド適用（tick境界・FIFO・INV-6）
+    capManpowerPools(world);
     applyCommands(world, world.runtime.commandsSinceLastTick);
     world.runtime.commandsSinceLastTick = [];
     // 2) 時間進行
     world.tick++;
     // 3) 日次・週次・月次システム（各システムが自分のoffset判定を行う）
     runDailySystems(world);
+    // Reconcile after laws and events, before monthly anchors.
+    capManpowerPools(world);
     runWeeklySystems(world);
     runMonthlySystems(world);
   }

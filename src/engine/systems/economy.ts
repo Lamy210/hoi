@@ -5,7 +5,7 @@ import { clamp } from '../core/num';
 import { affordableTrade, smoothedPrice } from '../core/market';
 import { addAlert, type WorldState } from '../core/state';
 import { registerSystem, weeklyOffset } from '../core/scheduler';
-import { EQUIPMENT_PER_FACTORY_DAY } from './production';
+import { EQUIPMENT_PER_FACTORY_DAY, dailyEquipmentOutput } from './production';
 import { techMods } from './research';
 import { lawLivingBonus } from './politics';
 import { activeWarBetween } from '../core/state';
@@ -97,6 +97,7 @@ export function tickEconomyDaily(w: WorldState): void {
 /** 現行の月末価格更新。将来の日次フロー台帳と同じ純粋ルールを利用する。 */
 export function updatePrices(w: WorldState): void {
   const input=economyInputs(w);
+  const output=w.countries.alive.map((alive,c)=>alive?dailyEquipmentOutput(w,c):{infantry:0,artillery:0});
   for (let g = 0; g < 4; g++) {
     for (let c = 0; c < w.countries.count; c++) {
       if (!w.countries.alive[c]) continue;
@@ -111,10 +112,10 @@ export function updatePrices(w: WorldState): void {
         supply = pop * CONSUMER_SUPPLY_PER_POP * (0.9 + w.laws[c].economy * 0.1);
       } else if (g === 0) {
         demand = input.units[c] * 25;
-        supply = w.countries.milFactories[c] * (1 - w.productionShare[c]) * EQUIPMENT_PER_FACTORY_DAY;
+        supply = output[c].infantry;
       } else {
         demand = input.units[c] * 5;
-        supply = w.countries.milFactories[c] * w.productionShare[c] * 1.2;
+        supply = output[c].artillery;
       }
       w.prices[g][c] = smoothedPrice(BASE_PRICES[g],w.prices[g][c],demand,supply,0.5);
     }
@@ -125,8 +126,8 @@ export function updatePrices(w: WorldState): void {
 export function tickTrade(w: WorldState): void {
   const input=economyInputs(w);
   for (let g = 0; g < 4; g++) {
-    const surplus: { c: number; amount: number }[] = [];
-    const deficit: { c: number; amount: number }[] = [];
+    const surplus: { c: number; amount: number; filled?: number }[] = [];
+    const deficit: { c: number; amount: number; filled?: number }[] = [];
     for (let c = 0; c < w.countries.count; c++) {
       if (!w.countries.alive[c]) continue;
       if (g === 2) {
@@ -139,7 +140,7 @@ export function tickTrade(w: WorldState): void {
         if (net > 0) surplus.push({ c, amount: net * 0.3 });
         else if (net < 0) deficit.push({ c, amount: -net * 0.3 });
       }
-      // 装備財は市場在庫を直接参照（国庫ストックの10%超を余剰とみなす）
+      // 装備財は既存師団数に応じた在庫目標から売買注文を生成する。
       else if (g === 0) {
         const excess = w.countries.infEquipmentStock[c] - input.units[c] * 1000;
         if (excess > 500) surplus.push({ c, amount: excess * 0.2 });
@@ -155,7 +156,6 @@ export function tickTrade(w: WorldState): void {
     surplus.sort((a, b) => w.prices[g][a.c] - w.prices[g][b.c] || a.c - b.c);
     for (const d of deficit) {
       for (const s of surplus) {
-        if (s.amount <= 0 || d.amount <= 0) continue;
         if (s.c === d.c) continue;
         if (activeWarBetween(w, s.c, d.c)) continue; // 戦争国間は自動遮断
         // 貿易協定（phase4-diplomacy-treaties）: 条約ペア間は取引量1.5倍
@@ -164,10 +164,9 @@ export function tickTrade(w: WorldState): void {
           g===2?w.foodStock:w.consumerStock;
         const price = (w.prices[g][s.c] + w.prices[g][d.c]) / 2;
         const {quantity:amount,paid}=affordableTrade(
-          Math.min(s.amount*treatyMult,d.amount*treatyMult),stock[s.c],w.treasury[d.c],price);
+          Math.max(0,Math.min(s.amount*treatyMult-(s.filled??0),d.amount*treatyMult-(d.filled??0))),stock[s.c],w.treasury[d.c],price);
         if(amount===0)continue;
-        // 協定は残存注文の上限を拡張するが、実約定量を差し引く。
-        // 余剰や不足の基礎枠に対し、累積約定は最大1.5倍まで。
+        // Fixed original order size, cumulative actual fills; no repeated treaty multiplier.
         if(!Number.isFinite(w.treasury[s.c]+paid)||!Number.isFinite(stock[d.c]+amount))
           throw new RangeError('trade settlement overflow');
         if (g === 0) {
@@ -181,8 +180,8 @@ export function tickTrade(w: WorldState): void {
           w.consumerStock[s.c] -= amount;
           w.consumerStock[d.c] += amount;
         }
-        s.amount=Math.max(0,s.amount-amount);
-        d.amount=Math.max(0,d.amount-amount);
+        s.filled=(s.filled??0)+amount;
+        d.filled=(d.filled??0)+amount;
         w.treasury[d.c]-=paid;
         w.treasury[s.c]+=paid;
       }

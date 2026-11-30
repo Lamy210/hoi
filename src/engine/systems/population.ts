@@ -3,9 +3,10 @@
 import type { WorldState } from '../core/state';
 import { registerSystem } from '../core/scheduler';
 import { trainingSpec } from '../military/customTemplates';
+import { LAW_DEFS } from './politics';
 
 export const WORKFORCE_RATE = 0.55;
-export const MOBILIZATION_RATES = [0.01, 0.02, 0.05];
+export const MOBILIZATION_RATES = LAW_DEFS.conscription.map(law=>law.mobilization);
 export const MANPOWER_RATE_MONTHLY = 0.0005;
 
 export interface ManpowerBudget {
@@ -61,12 +62,18 @@ export function conscriptionPool(w:WorldState,c:number):number {
  * 配備部隊と訓練予約は法変更や占領だけで消滅させない。 */
 export function replenishManpower(w:WorldState,budgets=manpowerBudgets(w)):void{
   for(let c=0;c<w.countries.count;c++){
-    if(!w.countries.alive[c])continue;
+    if(!w.countries.alive[c]){w.countries.manpowerPool[c]=0;continue;}
     const r=budgets[c];
     const controlShare=r.ownedPopulation>0?r.recruitablePopulation/r.ownedPopulation:0;
     const growth=w.countries.population[c]*MANPOWER_RATE_MONTHLY/w.daysPerMonth*controlShare;
     w.countries.manpowerPool[c]=Math.max(0,Math.min(r.freeLimit,w.countries.manpowerPool[c]+growth));
   }
+}
+
+/** Reconcile availability; never delete deployed/reserved personnel. */
+export function capManpowerPools(w:WorldState,budgets=manpowerBudgets(w)):void {
+  for(let c=0;c<budgets.length;c++)
+    w.countries.manpowerPool[c]=Math.max(0,Math.min(budgets[c].freeLimit,w.countries.manpowerPool[c]));
 }
 
 export function tickPopulation(w:WorldState):void{
