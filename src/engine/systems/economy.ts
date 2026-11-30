@@ -2,9 +2,10 @@
 // 4財国家市場（価格月末更新）・国家予算（税収/支出/国庫）・月次GDP・生活水準。
 // 資金保存則（INV-2）: 世界の資金 = Σ treasury + householdPool。全収支は資金移転。
 import { clamp } from '../core/num';
+import { affordableTrade, smoothedPrice } from '../core/market';
 import { addAlert, type WorldState } from '../core/state';
 import { registerSystem, weeklyOffset } from '../core/scheduler';
-import { EQUIPMENT_PER_FACTORY_DAY } from './production';
+import { EQUIPMENT_PER_FACTORY_DAY, dailyEquipmentOutput } from './production';
 import { techMods } from './research';
 import { lawLivingBonus } from './politics';
 import { activeWarBetween } from '../core/state';
@@ -24,7 +25,7 @@ export const UNIT_UPKEEP_DAY = 2; // 師団維持費/日
 export const FACTORY_UPKEEP_DAY = 0.5; // 軍需工場維持費/日
 export const LITERACY_RATE = 0.0001; // 教育配分1.0で+0.0001/日
 
-/** 支配州のみの人口（占領州は産出・税収に寄与しない） */
+/** 現行ルールの実効支配人口。法的所有と占領徴収の分離は後続変更。 */
 export function controlledPopulation(w: WorldState, c: number): number {
   let total = 0;
   for (let p = 0; p < w.prov.count; p++) {
@@ -33,11 +34,23 @@ export function controlledPopulation(w: WorldState, c: number): number {
   return total;
 }
 
+/** 日次経済の入力集約。キャッシュは永続化せず、呼び出し毎の現在値を使う。 */
+function economyInputs(w:WorldState):{pop:number[];units:number[]} {
+  const pop=Array<number>(w.countries.count).fill(0),units=Array<number>(w.countries.count).fill(0);
+  for(let p=0;p<w.prov.count;p++){
+    const c=w.prov.controller[p];
+    if(c>=0&&c<pop.length)pop[c]+=w.prov.population[p];
+  }
+  for(const u of w.units)if(!u.destroyed&&u.owner>=0&&u.owner<units.length)units[u.owner]++;
+  return {pop,units};
+}
+
 /** 日次の収支（税収・軍事維持）と財需給。生活水準・失業率・識字率を更新する */
 export function tickEconomyDaily(w: WorldState): void {
+  const input=economyInputs(w);
   for (let c = 0; c < w.countries.count; c++) {
     if (!w.countries.alive[c]) continue;
-    const pop = controlledPopulation(w, c);
+    const pop = input.pop[c];
     // 公共賃金（国庫→家計の資金移転・国庫残高で上限）
     const wage = Math.min(pop * PUBLIC_WAGE_PER_POP, Math.max(0, w.treasury[c]));
     w.treasury[c] -= wage;
@@ -51,7 +64,7 @@ export function tickEconomyDaily(w: WorldState): void {
     w.householdPool -= consumption;
     w.treasury[c] += consumption;
     // 軍事維持（国庫→家計）。国庫不足で50%縮退
-    const upkeep = w.units.filter((u) => u.owner === c && !u.destroyed).length * UNIT_UPKEEP_DAY
+    const upkeep = input.units[c] * UNIT_UPKEEP_DAY
       + w.countries.milFactories[c] * FACTORY_UPKEEP_DAY;
     const actual = Math.min(upkeep, w.treasury[c]);
     w.treasury[c] -= actual;
@@ -81,12 +94,14 @@ export function tickEconomyDaily(w: WorldState): void {
   }
 }
 
-/** 月末の価格更新: price = clamp(base×(demand/supply)^0.5×平滑, 0.25×base, 4×base) */
+/** 現行の月末価格更新。将来の日次フロー台帳と同じ純粋ルールを利用する。 */
 export function updatePrices(w: WorldState): void {
+  const input=economyInputs(w);
+  const output=w.countries.alive.map((alive,c)=>alive?dailyEquipmentOutput(w,c):{infantry:0,artillery:0});
   for (let g = 0; g < 4; g++) {
     for (let c = 0; c < w.countries.count; c++) {
       if (!w.countries.alive[c]) continue;
-      const pop = controlledPopulation(w, c);
+      const pop = input.pop[c];
       let demand = 0;
       let supply = 0;
       if (g === 2) {
@@ -96,42 +111,44 @@ export function updatePrices(w: WorldState): void {
         demand = pop * CONSUMER_DEMAND_PER_POP;
         supply = pop * CONSUMER_SUPPLY_PER_POP * (0.9 + w.laws[c].economy * 0.1);
       } else if (g === 0) {
-        demand = w.units.filter((u) => u.owner === c && !u.destroyed).length * 25;
-        supply = w.countries.milFactories[c] * (1 - w.productionShare[c]) * EQUIPMENT_PER_FACTORY_DAY;
+        demand = input.units[c] * 25;
+        supply = output[c].infantry;
       } else {
-        demand = w.units.filter((u) => u.owner === c && !u.destroyed).length * 5;
-        supply = w.countries.milFactories[c] * w.productionShare[c] * 1.2;
+        demand = input.units[c] * 5;
+        supply = output[c].artillery;
       }
-      const ratio = demand > 0 && supply > 0 ? Math.sqrt(demand / supply) : 1;
-      w.prices[g][c] = clamp(BASE_PRICES[g] * ratio * 0.5 + w.prices[g][c] * 0.5, BASE_PRICES[g] * 0.25, BASE_PRICES[g] * 4);
+      w.prices[g][c] = smoothedPrice(BASE_PRICES[g],w.prices[g][c],demand,supply,0.5);
     }
   }
 }
 
 /** 月次の国際貿易: 余剰国→不足国へ価格差マッチング（戦争国間は遮断）。資金移転でINV-2を維持 */
 export function tickTrade(w: WorldState): void {
+  const input=economyInputs(w);
   for (let g = 0; g < 4; g++) {
-    const surplus: { c: number; amount: number }[] = [];
-    const deficit: { c: number; amount: number }[] = [];
+    const surplus: { c: number; amount: number; filled?: number }[] = [];
+    const deficit: { c: number; amount: number; filled?: number }[] = [];
     for (let c = 0; c < w.countries.count; c++) {
       if (!w.countries.alive[c]) continue;
       if (g === 2) {
-        const pop = controlledPopulation(w, c);
+        const pop = input.pop[c];
         const net = w.foodStock[c] - pop * FOOD_DEMAND_PER_POP * 10;
         if (net > 0) surplus.push({ c, amount: net * 0.3 });
         else if (net < 0) deficit.push({ c, amount: -net * 0.3 });
       } else if (g === 3) {
-        const net = w.consumerStock[c] - controlledPopulation(w, c) * CONSUMER_DEMAND_PER_POP * 10;
+        const net = w.consumerStock[c] - input.pop[c] * CONSUMER_DEMAND_PER_POP * 10;
         if (net > 0) surplus.push({ c, amount: net * 0.3 });
         else if (net < 0) deficit.push({ c, amount: -net * 0.3 });
       }
-      // 装備財は市場在庫を直接参照（国庫ストックの10%超を余剰とみなす）
+      // 装備財は既存師団数に応じた在庫目標から売買注文を生成する。
       else if (g === 0) {
-        const excess = w.countries.infEquipmentStock[c] - w.units.filter((u) => u.owner === c && !u.destroyed).length * 1000;
+        const excess = w.countries.infEquipmentStock[c] - input.units[c] * 1000;
         if (excess > 500) surplus.push({ c, amount: excess * 0.2 });
+        else if (excess < 0) deficit.push({ c, amount: -excess * 0.2 });
       } else {
-        const excess = w.countries.artEquipmentStock[c] - w.units.filter((u) => u.owner === c && !u.destroyed).length * 200;
+        const excess = w.countries.artEquipmentStock[c] - input.units[c] * 200;
         if (excess > 200) surplus.push({ c, amount: excess * 0.2 });
+        else if (excess < 0) deficit.push({ c, amount: -excess * 0.2 });
       }
     }
     // 不足国は価格の高い順、余剰国は安い順（決定論）
@@ -139,21 +156,19 @@ export function tickTrade(w: WorldState): void {
     surplus.sort((a, b) => w.prices[g][a.c] - w.prices[g][b.c] || a.c - b.c);
     for (const d of deficit) {
       for (const s of surplus) {
-        if (s.amount <= 0 || d.amount <= 0) continue;
         if (s.c === d.c) continue;
         if (activeWarBetween(w, s.c, d.c)) continue; // 戦争国間は自動遮断
         // 貿易協定（phase4-diplomacy-treaties）: 条約ペア間は取引量1.5倍
         const treatyMult = activeTreatyBetween(w, s.c, d.c, 'trade') ? 1.5 : 1;
-        const amount = Math.min(s.amount * treatyMult, d.amount * treatyMult);
+        const stock = g===0?w.countries.infEquipmentStock:g===1?w.countries.artEquipmentStock:
+          g===2?w.foodStock:w.consumerStock;
         const price = (w.prices[g][s.c] + w.prices[g][d.c]) / 2;
-        const value = amount * price;
-        // 資金移転（INV-2）: 買い手の国庫→売り手の国庫
-        const paid = Math.min(value, w.treasury[d.c]);
-        if (paid < value * 0.5) continue; // 資金不足で取引縮退
-        s.amount -= amount / treatyMult;
-        d.amount -= amount / treatyMult;
-        w.treasury[d.c] -= paid;
-        w.treasury[s.c] += paid;
+        const {quantity:amount,paid}=affordableTrade(
+          Math.max(0,Math.min(s.amount*treatyMult-(s.filled??0),d.amount*treatyMult-(d.filled??0))),stock[s.c],w.treasury[d.c],price);
+        if(amount===0)continue;
+        // Fixed original order size, cumulative actual fills; no repeated treaty multiplier.
+        if(!Number.isFinite(w.treasury[s.c]+paid)||!Number.isFinite(stock[d.c]+amount))
+          throw new RangeError('trade settlement overflow');
         if (g === 0) {
           transferWarehouse(w,s.c,d.c,'infantry',amount);
         } else if (g === 1) {
@@ -165,6 +180,10 @@ export function tickTrade(w: WorldState): void {
           w.consumerStock[s.c] -= amount;
           w.consumerStock[d.c] += amount;
         }
+        s.filled=(s.filled??0)+amount;
+        d.filled=(d.filled??0)+amount;
+        w.treasury[d.c]-=paid;
+        w.treasury[s.c]+=paid;
       }
     }
   }
@@ -172,9 +191,10 @@ export function tickTrade(w: WorldState): void {
 
 /** 月末GDP: 建物付加価値＋建設＋サービス（占領州は除外） */
 export function computeGDP(w: WorldState): void {
+  const input=economyInputs(w);
   for (let c = 0; c < w.countries.count; c++) {
     if (!w.countries.alive[c]) continue;
-    const controlled = controlledPopulation(w, c);
+    const controlled = input.pop[c];
     const share = w.countries.population[c] > 0 ? controlled / w.countries.population[c] : 0;
     const industry = w.countries.milFactories[c] * share * 30 * EQUIPMENT_PER_FACTORY_DAY * 0.3;
     const construction = w.constructionQueue.filter((pr) => pr.country === c && !pr.paused).length * 5000 * 30 / 60;

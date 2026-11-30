@@ -843,6 +843,7 @@ export function RecruitmentPanel() {
       </select></label></div>
       <div className="panel-section" data-testid="template-cost">
         <div className="kv"><span>{t(lang, 'game.manpower')}</span><span>{fmtNumber(lang, template.manpower)} / {fmtNumber(lang, Math.floor(player.manpowerPool))}</span></div>
+        <div data-testid="manpower-budget" className="muted">{lang==='ja'?'動員上限 / 配備 / 訓練予約 / 未配備上限':'Mobilization cap / deployed / reserved / available cap'}: {[player.manpowerBudget.mobilizationLimit,player.manpowerBudget.deployed,player.manpowerBudget.training,player.manpowerBudget.freeLimit].map(x=>fmtNumber(lang,Math.floor(x))).join(' / ')}</div>
         <div className="kv"><span>{t(lang, 'prod.infStock')}</span><span>{fmtNumber(lang, template.infantry)} / {fmtNumber(lang, Math.floor(player.infEquipmentStock))}</span></div>
         <div className="kv"><span>{t(lang, 'prod.artStock')}</span><span>{fmtNumber(lang, template.artillery)} / {fmtNumber(lang, Math.floor(player.artEquipmentStock))}</span></div>
         <div className="kv"><span>{t(lang, 'mil.trainingDays')}</span><span>{template.days}</span></div>
