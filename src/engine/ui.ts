@@ -7,6 +7,7 @@ import { formatDate, civilFromDays } from './clock/date';
 import { activeWarBetween, atWar, effectiveSupply } from './core/state';
 import { refreshWeather, seasonOfMonth } from './systems/weather';
 import { computeScores } from './systems/score';
+import { manpowerBudgets, type ManpowerBudget } from './systems/population';
 import { techDefs, researchBudget, MAX_ACTIVE_RESEARCH, type ResearchAllocation } from './systems/research';
 import { equipmentModels } from './military/equipmentCatalog';
 import { contributionOf } from './diplomacy/peace';
@@ -26,6 +27,7 @@ export interface UiCountry {
   capital: number;
   population: number;
   manpowerPool: number;
+  manpowerBudget: ManpowerBudget;
   infEquipmentStock: number;
   artEquipmentStock: number;
   productionShare: number;
@@ -253,6 +255,7 @@ export function buildUiMeta(w: WorldState, pack: import('./scenario/types').Pack
 export function buildUiSnapshot(w: WorldState, sinceAlertId: number): UiSnapshot {
   const techs = techDefs(w);
   const countries: UiCountry[] = [];
+  const manpower=manpowerBudgets(w);
   for (let c = 0; c < w.countries.count; c++) {
     const atWar: number[] = [];
     for (let e = 0; e < w.countries.count; e++) {
@@ -266,6 +269,7 @@ export function buildUiSnapshot(w: WorldState, sinceAlertId: number): UiSnapshot
       capital: w.countries.capital[c],
       population: w.countries.population[c],
       manpowerPool: w.countries.manpowerPool[c],
+      manpowerBudget: manpower[c],
       infEquipmentStock: w.countries.infEquipmentStock[c],
       artEquipmentStock: w.countries.artEquipmentStock[c],
       dailyEquipment: dailyEquipmentOutput(w, c),
