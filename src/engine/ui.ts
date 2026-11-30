@@ -7,7 +7,7 @@ import { formatDate, civilFromDays } from './clock/date';
 import { activeWarBetween, atWar, effectiveSupply } from './core/state';
 import { refreshWeather, seasonOfMonth } from './systems/weather';
 import { computeScores } from './systems/score';
-import { techDefs } from './systems/research';
+import { techDefs, researchBudget, MAX_ACTIVE_RESEARCH, type ResearchAllocation } from './systems/research';
 import { equipmentModels } from './military/equipmentCatalog';
 import { contributionOf } from './diplomacy/peace';
 import { warScoreFor } from './military/war';
@@ -54,7 +54,7 @@ export interface UiCountry {
   pp: number;
   laws: { conscription: number; economy: number };
   lawPending: { slot: string; target: number; startTick: number; enactDays: number } | null;
-  research: { active: { id: string; progress: number; days: number }[]; done: string[] };
+  research: { active: { id: string; progress: number; days: number }[]; done: string[]; totalRP: number; allocations: ResearchAllocation[]; maxSlots: number };
   construction: { id: number; prov: number; type: string; costPaid: number; cost: number; daysProgress: number; daysTotal: number; paused: boolean }[];
   foodStock: number;
   consumerStock: number;
@@ -294,6 +294,8 @@ export function buildUiSnapshot(w: WorldState, sinceAlertId: number): UiSnapshot
         ? { slot: w.lawQueue[c]!.slot, target: w.lawQueue[c]!.target, startTick: w.lawQueue[c]!.startTick, enactDays: w.lawQueue[c]!.enactDays }
         : null,
       research: {
+        ...researchBudget(w,c,civilFromDays(w.epochDays+w.tick).y),
+        maxSlots: MAX_ACTIVE_RESEARCH,
         active: w.research[c].active.map((a) => {
           const def = techs.find((t) => t.id === a.id);
           return { id: a.id, progress: Math.round(a.progress), days: def?.days ?? 1 };

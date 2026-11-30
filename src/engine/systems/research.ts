@@ -40,6 +40,28 @@ export function researchPointsPerDay(w: WorldState, c: number): number {
   return base * literacy * stability * edu * (1 + techMods(w, c, 'researchRate'));
 }
 
+export interface ResearchAllocation {
+  id: string;
+  allocatedRP: number;
+  eraPenalty: number;
+  progressPerDay: number;
+}
+
+/** Start-of-phase budget. Equal shares; no intra-day redistribution.
+ * Also used by UI as an estimate from the current snapshot, not a guarantee.
+ */
+export function researchBudget(w: WorldState, c: number, year: number): {totalRP:number; allocations:ResearchAllocation[]} {
+  const totalRP = w.countries.alive[c] ? researchPointsPerDay(w,c) : 0;
+  const defs = new Map(techDefs(w).map(t=>[t.id,t]));
+  const eligible = w.research[c].active.filter(a=>defs.has(a.id));
+  const share = eligible.length ? totalRP/eligible.length : 0;
+  const allocations = eligible.map(a=>{
+    const eraPenalty = researchEraPenalty(year,defs.get(a.id)!.year);
+    return {id:a.id,allocatedRP:share,eraPenalty,progressPerDay:share/eraPenalty};
+  });
+  return {totalRP,allocations};
+}
+
 export function registerResearchSystem(): void {
   registerSystem({
     name: 'research',
@@ -49,13 +71,13 @@ export function registerResearchSystem(): void {
       for (let c = 0; c < w.countries.count; c++) {
         if (!w.countries.alive[c]) continue;
         const st = w.research[c];
-        // 国全体のRPを研究枠間で均等配分。完了で余った当日RPは再配分しない。
-        const eligible = st.active.filter(act => techDefs(w).some(t => t.id === act.id));
-        const rp = researchPointsPerDay(w, c) / Math.max(1, eligible.length);
-        for (const act of eligible) {
+        const {allocations} = researchBudget(w,c,currentYear);
+        const byId = new Map(allocations.map(a=>[a.id,a]));
+        for (const act of st.active) {
           const def = techDefs(w).find((t) => t.id === act.id);
-          if (!def) continue;
-          act.progress += rp / researchEraPenalty(currentYear, def.year);
+          const allocation = byId.get(act.id);
+          if (!def || !allocation) continue;
+          act.progress += allocation.progressPerDay;
           if (act.progress >= def.days) {
             st.done.push(act.id);
           }
