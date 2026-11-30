@@ -36,6 +36,7 @@ jobs:
       - run: npm run bench:tick:large
       - run: npx playwright install --with-deps chromium
       - run: npm run test:pages
+      - run: npx openspec validate live-research-budget --strict
       - run: npx openspec validate save-ruleset-version --strict
       - run: npx openspec validate large-world-tick-benchmark --strict
       - run: npx openspec validate worker-atomic-tick-recovery --strict

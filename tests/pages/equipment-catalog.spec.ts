@@ -1,5 +1,5 @@
 import { expect, test } from '@playwright/test';
-test('研究ツリーで将来の小銃モデルと実製造未対応の注意を確認する',async({page})=>{
+test('研究ツリーで将来の小銃モデルと研究予算・製造条件を確認する',async({page})=>{
   await page.goto('/hoi/');
   await page.getByTestId('btn-new-game').click();
   await page.getByTestId('btn-to-country').click();
@@ -8,5 +8,16 @@ test('研究ツリーで将来の小銃モデルと実製造未対応の注意�
   await expect(page.getByTestId('map-zoom-in')).toBeEnabled({timeout:30000});
   await page.getByTestId('btn-research').click();
   await expect(page.getByTestId('research-unlock-infantry-rifle-2035')).toContainText('次世代小銃');
-  await expect(page.getByTestId('research-tab')).toContainText('型番別の生産と補充は未対応');
+  await expect(page.getByTestId('research-tab')).toContainText('対応する生産ラインで製造でき');
+  await expect(page.getByTestId('research-rp-budget')).toContainText('RP/日');
+  await page.getByTestId('research-industry-basic').click();
+  await page.getByTestId('apply-pending').click();
+  await expect(page.getByTestId('research-rp-industry-basic')).toBeVisible();
+  await page.getByTestId('research-medical-basic').click();
+  await page.getByTestId('apply-pending').click();
+  await expect(page.getByTestId('research-rp-medical-basic')).toBeVisible();
+  const budget=Number((await page.getByTestId('research-rp-budget').innerText()).match(/([\d.]+) RP/)?.[1]);
+  const allocated=await Promise.all(['industry-basic','medical-basic'].map(async id=>Number((await page.getByTestId('research-rp-'+id).innerText()).match(/([\d.]+) RP/)?.[1])));
+  expect(budget).toBeGreaterThan(0);
+  expect(Math.abs(allocated[0]+allocated[1]-budget)).toBeLessThanOrEqual(0.02);
 });
