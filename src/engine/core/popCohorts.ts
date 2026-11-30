@@ -137,3 +137,93 @@ export function applyDemographicBatch(rows:readonly PopCohort[],events:readonly 
   return {cohorts,births:numberOf(births),naturalDeaths:numberOf(naturalDeaths),warDeaths:numberOf(warDeaths),
     aged:numberOf(aged),migrated:numberOf(migrated),populationBefore:numberOf(before),populationAfter:numberOf(after)};
 }
+
+export interface ProvinceDemographicSeed {
+  provinceId:string; citizenshipId:string; population:number;
+  ageWeights:readonly [number,number,number]; literacyBand:string;
+}
+/** Initial civilian-only cohorts. Existing military reservations must be
+ * explicitly allocated in the cutover before this can replace live state. */
+export function initializeCivilianCohorts(seeds:readonly ProvinceDemographicSeed[]):PopCohort[]{
+  const ids=new Set<string>(),rows:PopCohort[]=[];
+  let total=0n;
+  for(const seed of seeds){
+    if(!validId(seed.provinceId)||!validId(seed.citizenshipId)||!validId(seed.literacyBand)||ids.has(seed.provinceId))
+      throw new RangeError('invalid or duplicate province seed');
+    ids.add(seed.provinceId);
+    total+=checked(seed.population);numberOf(total);
+    const ages=splitAgeCounts(seed.population,seed.ageWeights);
+    for(const ageBand of AGE_BANDS)if(ages[ageBand]>0)rows.push({
+      provinceId:seed.provinceId,citizenshipId:seed.citizenshipId,ageBand,
+      occupation:'unemployed',status:'civilian',residenceStatus:'resident',
+      literacyBand:seed.literacyBand,count:ages[ageBand],
+    });
+  }
+  return rows.sort((a,b)=>compare(keyOf(a),keyOf(b)));
+}
+export interface ProvincePopulationAuthority {
+  provinceId:string; ownerId:string; controllerId:string;
+}
+export interface CountryPopulationProjection {
+  countryId:string; citizens:number; ownedResidents:number; controlledResidents:number;
+  controlledCitizenAdults:number; eligibleCivilianAdults:number; mobilizedCitizens:number;
+}
+export interface ProvincePopulationProjection {
+  provinceId:string; residents:number; ages:Record<AgeBand,number>;
+}
+export interface PopulationProjection {
+  total:number; provinces:ProvincePopulationProjection[]; countries:CountryPopulationProjection[];
+}
+
+/** All views from one set of cohorts. Ownership, control and citizenship are
+ * independent. Eligible adults are citizens under their own country's control,
+ * civilian or reserve; displacement does not by itself confer or remove rights.
+ * Policy, alive state, protected labor and exact reservations are caller gates. */
+export function projectCohorts(rows:readonly PopCohort[],authorities:readonly ProvincePopulationAuthority[],countryIds:readonly string[]):PopulationProjection{
+  const countries=new Map<string,CountryPopulationProjection>();
+  for(const countryId of countryIds){
+    if(!validId(countryId)||countries.has(countryId))throw new RangeError('invalid or duplicate country');
+    countries.set(countryId,{countryId,citizens:0,ownedResidents:0,controlledResidents:0,controlledCitizenAdults:0,eligibleCivilianAdults:0,mobilizedCitizens:0});
+  }
+  const provinces=new Map<string,ProvincePopulationProjection>(),rights=new Map<string,ProvincePopulationAuthority>();
+  for(const p of authorities){
+    if(!validId(p.provinceId)||rights.has(p.provinceId)||!countries.has(p.ownerId)||!countries.has(p.controllerId))
+      throw new RangeError('invalid province authority');
+    rights.set(p.provinceId,p);
+    provinces.set(p.provinceId,{provinceId:p.provinceId,residents:0,ages:{'0-14':0,'15-64':0,'65+':0}});
+  }
+  const seen=new Set<string>();
+  let total=0n;
+  for(const row of rows){
+    const key=keyOf(row),count=checked(row.count);
+    if(seen.has(key)||count===0n)throw new RangeError('duplicate or empty cohort');
+    seen.add(key);
+    const p=provinces.get(row.provinceId),right=rights.get(row.provinceId),citizen=countries.get(row.citizenshipId);
+    if(!p||!right||!citizen)throw new RangeError('unknown cohort reference');
+    total+=count;numberOf(total);
+    // Each field is a subset of the validated world total and remains safe.
+    p.residents+=row.count;p.ages[row.ageBand]+=row.count;
+    citizen.citizens+=row.count;
+    countries.get(right.ownerId)!.ownedResidents+=row.count;
+    countries.get(right.controllerId)!.controlledResidents+=row.count;
+    const civilian=row.status==='civilian'||row.status==='reserve';
+    if(!civilian)citizen.mobilizedCitizens+=row.count;
+    if(row.ageBand==='15-64'&&right.controllerId===row.citizenshipId){
+      citizen.controlledCitizenAdults+=row.count;
+      if(civilian)citizen.eligibleCivilianAdults+=row.count;
+    }
+  }
+  return {total:numberOf(total),provinces:[...provinces.values()].sort((a,b)=>compare(a.provinceId,b.provinceId)),
+    countries:[...countries.values()].sort((a,b)=>compare(a.countryId,b.countryId))};
+}
+
+/** Old whole-population mobilization rate (basis points) calibrated once against
+ * the fixed 60% reference adult share. The denominator is the current eligible
+ * adult stock INCLUDING already mobilized adults in that territory, not just
+ * free civilians. Existing mobilized citizens are deducted separately. */
+export function adultMobilizationCap(eligibleAdultStock:number,oldPopulationRateBps:number):number{
+  const n=checked(eligibleAdultStock);
+  if(!Number.isSafeInteger(oldPopulationRateBps)||oldPopulationRateBps<0||oldPopulationRateBps>6000)
+    throw new RangeError('invalid mobilization rate');
+  return numberOf(n*BigInt(oldPopulationRateBps)/6000n);
+}
