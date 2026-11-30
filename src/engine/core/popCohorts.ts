@@ -26,13 +26,13 @@ function numberOf(n:bigint):number{
   return Number(n);
 }
 function validId(s:unknown):s is string{return typeof s==='string'&&s.length>0;}
-function keyOf(k:CohortKey):string{
+export function keyOf(k:CohortKey):string{
   if(!k||!validId(k.provinceId)||!validId(k.citizenshipId)||!validId(k.literacyBand)||
     !AGE_BANDS.includes(k.ageBand)||!OCCUPATIONS.includes(k.occupation)||!PERSONNEL_STATES.includes(k.status)||
     !['resident','displaced'].includes(k.residenceStatus))throw new RangeError('invalid cohort key');
   return JSON.stringify([k.provinceId,k.citizenshipId,k.ageBand,k.occupation,k.status,k.residenceStatus,k.literacyBand]);
 }
-function copyKey(k:CohortKey):CohortKey{
+export function copyKey(k:CohortKey):CohortKey{
   return {provinceId:k.provinceId,citizenshipId:k.citizenshipId,ageBand:k.ageBand,
     occupation:k.occupation,status:k.status,residenceStatus:k.residenceStatus,literacyBand:k.literacyBand};
 }
