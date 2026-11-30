@@ -20,14 +20,19 @@ export function previewPopCutover(w:WorldState,seeds:readonly ProvinceDemographi
     return id;
   };
   for(let c=0;c<w.countries.count;c++)legacy.push({countryId:country(c),assignment:{kind:'pool',id:country(c)},amount:w.countries.manpowerPool[c]});
+  const assignmentIds=new Set<number>();
   for(const u of w.units)if(!u.destroyed){
     if(!Number.isSafeInteger(u.id)||u.id<0||!Number.isSafeInteger(u.maxManpower)||u.manpower>u.maxManpower)
       throw new RangeError('invalid legacy unit capacity');
+    if(assignmentIds.has(u.id))throw new RangeError('duplicate legacy unit/order ID');
+    assignmentIds.add(u.id);
     legacy.push({countryId:country(u.owner),assignment:{kind:'unit',id:String(u.id)},amount:u.manpower});
   }
   for(const o of w.trainingQueue)if(o.status!=='queued'){
     const t=trainingSpec(w,o);
     if(!t||!Number.isSafeInteger(o.id)||o.id<0||!Number.isSafeInteger(t.manpower))throw new RangeError('invalid legacy training reservation');
+    if(assignmentIds.has(o.id))throw new RangeError('duplicate legacy unit/order ID');
+    assignmentIds.add(o.id);
     legacy.push({countryId:country(o.country),assignment:{kind:'training',id:String(o.id)},amount:t.manpower});
   }
   return planPopCutover(seeds,w.prov.id.map((provinceId,p)=>({provinceId,ownerId:country(w.prov.owner[p]),controllerId:country(w.prov.controller[p])})),w.countries.id,legacy);

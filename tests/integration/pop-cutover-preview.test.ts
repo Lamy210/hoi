@@ -22,6 +22,9 @@ describe('live WorldState POP migration preview',()=>{
     assertPersonnelReservations(result.cohorts,result.reservations);
     expect(hashWorld(w)).toBe(before);expect(e.serialize()).toEqual(saved);
     expect(previewPopCutover(w,[...seeds].reverse())).toEqual(result);
+    w.units.push({...u,owner:(c+1)%w.countries.count});
+    expect(()=>previewPopCutover(w,seeds)).toThrow('duplicate legacy unit/order ID');
+    w.units.pop();
     expect(()=>previewPopCutover(w,seeds.map((s,i)=>i===0?{...s,population:s.population+1}:s))).toThrow('does not match');
   });
 });

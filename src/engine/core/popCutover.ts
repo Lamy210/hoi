@@ -67,15 +67,28 @@ export function planPopCutover(seeds:readonly ProvinceDemographicSeed[],
   const countries=new Set(countryIds),rights=new Map(authorities.map(p=>[p.provinceId,p]));
   const rounded=roundLegacyPersonnel(legacy);
   if(rounded.some(r=>!countries.has(r.countryId)))throw new RangeError('unknown legacy personnel country');
-  const adults=initial.filter(c=>c.ageBand==='15-64').map(c=>({key:copyKey(c),left:c.count}));
+  // Per-country cursors avoid rescanning exhausted origins for every division.
+  // The controlled and all-origin lists share the same remaining stock objects.
+  type Origin={key:ReturnType<typeof copyKey>;left:number};
+  type Cursor={rows:Origin[];index:number};
+  const all=new Map<string,Cursor>(),controlled=new Map<string,Cursor>();
+  const append=(map:Map<string,Cursor>,id:string,row:Origin)=>{
+    if(!map.has(id))map.set(id,{rows:[],index:0});
+    map.get(id)!.rows.push(row);
+  };
+  for(const c of initial)if(c.ageBand==='15-64'){
+    const row={key:copyKey(c),left:c.count};
+    append(all,c.citizenshipId,row);
+    if(rights.get(c.provinceId)!.controllerId===c.citizenshipId)append(controlled,c.citizenshipId,row);
+  }
   const order=[...rounded].sort((a,b)=>Number(b.assignment.kind==='pool')-Number(a.assignment.kind==='pool')||cmp(idOf(a),idOf(b)));
   const operations:PersonnelOperation[]=[];
   for(const r of order){
     let left=r.count;
-    for(const row of adults){
-      if(left===0)break;
-      if(row.key.citizenshipId!==r.countryId||row.left===0)continue;
-      if(r.assignment.kind==='pool'&&rights.get(row.key.provinceId)!.controllerId!==r.countryId)continue;
+    const cursor=(r.assignment.kind==='pool'?controlled:all).get(r.countryId);
+    while(left>0&&cursor&&cursor.index<cursor.rows.length){
+      const row=cursor.rows[cursor.index];
+      if(row.left===0){cursor.index++;continue;}
       const n=Math.min(row.left,left),id=JSON.stringify(['cutover',idOf(r),keyOf(row.key)]);
       operations.push({kind:'reserve',eventId:id,tick:0,count:n,from:row.key,reservationId:id,assignment:r.assignment});
       left-=n;row.left-=n;
