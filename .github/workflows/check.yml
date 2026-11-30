@@ -35,6 +35,7 @@ jobs:
       - run: npm run bench:tick
       - run: npx playwright install --with-deps chromium
       - run: npm run test:pages
+      - run: npx openspec validate worker-atomic-tick-recovery --strict
       - run: npx openspec validate atomic-tick-checkpoint --strict
       - run: npx openspec validate save-scenario-fingerprint --strict
       - run: npx openspec validate world-local-research-equipment --strict

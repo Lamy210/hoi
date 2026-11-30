@@ -164,6 +164,7 @@ export class EngineClient {
   private nextRequestId = 1;
   private requests = new Map<number, PendingRequest>();
   private loading = false;
+  private stepping = false;
   onSnapshotHook: (() => void) | null = null;
 
   async startGame(pack: Pack, opts: GameOptions): Promise<void> {
@@ -179,11 +180,13 @@ export class EngineClient {
       const error = new Error(err.message || 'Worker error');
       this.dispose();
       appStore.set({ statusMessage: error.message, speed: 0 });
+      this.onSnapshotHook?.();
     };
     worker.onmessageerror = () => {
       if (this.worker !== worker) return;
       this.dispose();
       appStore.set({ statusMessage: 'Worker message error', speed: 0 });
+      this.onSnapshotHook?.();
     };
     try {
       const m = await this.request({ type: 'initPack', pack, opts }, 'ready', 30000);
@@ -200,8 +203,13 @@ export class EngineClient {
       const st = appStore.get();
       const alertLog = [...st.alertLog, ...(snap.alerts ?? []).filter(a => a.id > st.lastAlertId)];
       if (alertLog.length > 100) alertLog.splice(0, alertLog.length - 100);
-      appStore.set({ snap, alertLog, lastAlertId: snap.lastAlertId, pendingCommands: Math.max(0, st.pendingCommands - (m.appliedPlayerCommands ?? 0)) });
-      this.onSnapshotHook?.();
+      const stepComplete = m.stepComplete === true;
+      if (stepComplete) this.stepping = false;
+      appStore.set({ snap, alertLog, lastAlertId: snap.lastAlertId, pendingCommands: Math.max(0, st.pendingCommands - (m.appliedPlayerCommands ?? 0)),
+        ...(stepComplete && m.error ? { speed: 0, statusMessage: String(m.error) } :
+          m.warning ? { statusMessage: String(m.warning) } : {}) });
+      // An unrelated read-only snapshot must not release a step in flight.
+      if (!this.stepping) this.onSnapshotHook?.();
     } else if (m.type === 'autosave') {
       void saveAutosave(m.buf as Uint8Array, m.tick as number, m.dateStr as string)
         .then(() => appStore.set({ statusMessage: 'autosaved' }))
@@ -214,7 +222,13 @@ export class EngineClient {
       if (m.type === 'error') pending.reject(new Error(String(m.message)));
       else pending.resolve(m);
     } else if (m.type === 'error' && m.requestId === undefined) {
+      // If even the committed snapshot cannot be generated, the session
+      // cannot be synchronized safely. Stop instead of retrying unknown work.
+      if (m.stepFatal) {
+        this.dispose();
+      }
       appStore.set({ statusMessage: String(m.message), speed: 0 });
+      if (m.stepFatal) this.onSnapshotHook?.();
     }
   }
 
@@ -248,8 +262,17 @@ export class EngineClient {
     appStore.set({ pendingCommands: appStore.get().pendingCommands + 1 });
   }
 
-  step(ticks = 1, sinceAlertId: number): void {
-    if (!this.loading) this.send({ type: 'step', ticks, sinceAlertId });
+  step(ticks = 1, sinceAlertId: number): boolean {
+    if (!this.worker || this.loading || this.stepping) return false;
+    this.stepping = true;
+    try {
+      this.send({ type: 'step', ticks, sinceAlertId });
+      return true;
+    } catch (error) {
+      this.stepping = false;
+      appStore.set({ statusMessage: String(error), speed: 0 });
+      return false;
+    }
   }
 
   requestSnapshot(sinceAlertId: number): void {
@@ -258,12 +281,14 @@ export class EngineClient {
 
   async save(): Promise<{ buf: Uint8Array; tick: number; dateStr: string }> {
     if (this.loading) throw new Error('Load in progress');
+    if (this.stepping) throw new Error('Step in progress');
     const m = await this.request({ type: 'save' }, 'saved', 15000);
     return { buf: m.buf as Uint8Array, tick: m.tick as number, dateStr: m.dateStr as string };
   }
 
   async load(buf: Uint8Array): Promise<{ ok: boolean; violations?: string[] }> {
     if (this.loading) throw new Error('Load in progress');
+    if (this.stepping) throw new Error('Step in progress');
     if (appStore.get().pendingCommands) throw new Error('Apply pending orders before loading');
     this.loading = true;
     appStore.set({ speed: 0 });
@@ -316,6 +341,7 @@ export class EngineClient {
     this.worker?.terminate();
     this.worker = null;
     this.loading = false;
+    this.stepping = false;
     for (const p of this.requests.values()) {
       clearTimeout(p.timer);
       p.reject(new Error('Worker disposed'));
