@@ -78,7 +78,7 @@ export function ResearchTree({ snap, lang, pending }: { snap: UiSnapshot; lang: 
       </div>
       <input aria-label={ja ? '技術検索' : 'Search technology'} placeholder={ja ? '技術名・ID・年' : 'Name, ID or year'} value={filter} onChange={e => setFilter(e.target.value)} data-testid="research-search" />
     </div>
-    <p className="muted">{ja ? '国家研究力は稼働中の研究へ均等配分されます。年代先行ペナルティは配分後に適用されます。表示値は現在の状態からの見込みで、次の日次処理で変動します。' : 'National research points are shared equally between active projects. Ahead-of-time penalties apply after allocation. Estimates use the current snapshot and may change on the next day.'}</p>
+    <p className="muted">{ja ? '国家研究力は稼働中の研究へ均等配分されます。年代先行ペナルティは配分後に適用されます。表示値は現在の状態からの見込みで、次の日次処理で変動します。解禁済みの装備モデルは対応する生産ラインで製造でき、配備した装備の型番が追跡されます。' : 'National research points are shared equally between active projects. Ahead-of-time penalties apply after allocation. Estimates use the current snapshot and may change on the next day. Unlocked equipment models can be manufactured on compatible production lines, and issued models are tracked.'}</p>
     {categoriesVisible.length === 0 && <p>{ja ? '該当する技術はありません' : 'No matching technologies'}</p>}
     {categoriesVisible.map(cat => {
       const subset = visible.filter(t => t.cat === cat);
