@@ -3,6 +3,7 @@
 import { applyCommands } from './core/command';
 import { registerAllCommands } from './commands';
 import { hashWorld } from './core/hash';
+import { runAtomicTick } from './core/tickTransaction';
 import { daysFromCivil, civilFromDays } from './clock/date';
 import { monthlyOffset, registerSystem, runDailySystems, runMonthlySystems, runWeeklySystems } from './core/scheduler';
 import { registerAllSystems } from './systems';
@@ -63,6 +64,8 @@ export interface CreateEngineOptions {
   seed: number;
   playerCountryId: string;
   difficulty: 0 | 1 | 2;
+  /** G0 experimental checkpoint mode; opt-in until full-size cost is measured. */
+  atomicTicks?: boolean;
 }
 
 export function createEngine(inputPack: Pack, opts: CreateEngineOptions): Engine {
@@ -74,19 +77,25 @@ export function createEngine(inputPack: Pack, opts: CreateEngineOptions): Engine
   const world = buildWorld(pack, opts);
   world.epochDays = daysFromCivil(pack.manifest.epoch[0], pack.manifest.epoch[1], pack.manifest.epoch[2]);
 
+  function executeTick(): void {
+    // 1) コマンド適用（tick境界・FIFO・INV-6）
+    applyCommands(world, world.runtime.commandsSinceLastTick);
+    world.runtime.commandsSinceLastTick = [];
+    // 2) 時間進行
+    world.tick++;
+    // 3) 日次・週次・月次システム（各システムが自分のoffset判定を行う）
+    runDailySystems(world);
+    runWeeklySystems(world);
+    runMonthlySystems(world);
+  }
+
+  const atomicTicks = opts.atomicTicks === true;
   const engine: Engine = {
     pack,
     world,
     stepTick() {
-      // 1) コマンド適用（tick境界・FIFO・INV-6）
-      applyCommands(world, world.runtime.commandsSinceLastTick);
-      world.runtime.commandsSinceLastTick = [];
-      // 2) 時間進行
-      world.tick++;
-      // 3) 日次・週次・月次システム（各システムが自分のoffset判定を行う）
-      runDailySystems(world);
-      runWeeklySystems(world);
-      runMonthlySystems(world);
+      if (atomicTicks) runAtomicTick(world, executeTick);
+      else executeTick();
     },
     queuePlayerCommand(seq, cmdType, p) {
       world.runtime.commandsSinceLastTick.push({ issuer: 'player', seq, type: cmdType, p });
