@@ -18,6 +18,7 @@ import {planGroupFrontDeployment} from './military/groupFrontDeployment';
 import {validateGarrisonCreation,isLastGarrisonGuard} from './military/garrisons';
 import { divisionTemplate, MAX_TRAINING, type DivisionTemplateId } from './military/templates';
 import { refundTraining, deployTrainingOrder } from './systems/training';
+import { spendableManpower, capCountryManpower } from './systems/population';
 import { MAX_ART_SHARE } from './systems/production';
 import { equipmentModels } from './military/equipmentCatalog';
 import { MAX_EQUIPMENT_LINES, MAX_REQUESTED_FACTORIES, efficiencyAfterSwitch } from './systems/equipmentLinePlanner';
@@ -81,7 +82,7 @@ export function registerAllCommands(): void {
       if (country < 0 || country >= w.countries.count || !w.countries.alive[country]) return 'countryDead';
       if (prov < 0 || prov >= w.prov.count) return 'badProvince';
       if (w.prov.controller[prov] !== country) return 'notControlledByYou';
-      if (w.countries.manpowerPool[country] < UNIT_MANPOWER_COST) return 'insufficientManpower';
+      if (spendableManpower(w,country) < UNIT_MANPOWER_COST) return 'insufficientManpower';
       if (w.countries.infEquipmentStock[country] < UNIT_INF_EQUIPMENT_COST) return 'insufficientEquipment';
       if (w.countries.artEquipmentStock[country] < UNIT_ART_EQUIPMENT_COST) return 'insufficientArtillery';
       return null;
@@ -89,6 +90,7 @@ export function registerAllCommands(): void {
     apply(w, p, issuer) {
       const country = p.country as number;
       const prov = p.province as number;
+      capCountryManpower(w,country);
       w.countries.manpowerPool[country] -= UNIT_MANPOWER_COST;
       const infIssued=adjustWarehouse(w,country,'infantry',-UNIT_INF_EQUIPMENT_COST);
       const artIssued=adjustWarehouse(w,country,'artillery',-UNIT_ART_EQUIPMENT_COST);
@@ -245,7 +247,7 @@ export function registerAllCommands(): void {
       if (!Number.isInteger(prov) || prov < 0 || prov >= w.prov.count) return 'badProvince';
       if (w.prov.controller[prov] !== c) return 'notControlledByYou';
       if (w.trainingQueue.filter(o => o.country === c).length >= MAX_TRAINING) return 'trainingFull';
-      if (w.countries.manpowerPool[c] < t.manpower) return 'insufficientManpower';
+      if (spendableManpower(w,c) < t.manpower) return 'insufficientManpower';
       if (w.countries.infEquipmentStock[c] < t.infantry) return 'insufficientEquipment';
       if (w.countries.artEquipmentStock[c] < t.artillery) return 'insufficientArtillery';
       return null;
@@ -253,6 +255,7 @@ export function registerAllCommands(): void {
     apply(w, p, issuer) {
       const c = actorCountry(w, issuer)!;
       const t = divisionTemplate(p.templateId)!;
+      capCountryManpower(w,c);
       w.countries.manpowerPool[c] -= t.manpower;
       const id=w.nextUnitId++;
       const inf=adjustWarehouse(w,c,'infantry',-t.infantry);
@@ -271,13 +274,14 @@ export function registerAllCommands(): void {
       if(!Number.isInteger(prov)||prov<0||prov>=w.prov.count)return 'badProvince';
       if(w.prov.controller[prov]!==c)return 'notControlledByYou';
       if(w.trainingQueue.filter(o=>o.country===c).length>=MAX_TRAINING||w.nextUnitId>=Number.MAX_SAFE_INTEGER)return 'trainingFull';
-      if(w.countries.manpowerPool[c]<t.manpower)return 'insufficientManpower';
+      if(spendableManpower(w,c)<t.manpower)return 'insufficientManpower';
       if(w.countries.infEquipmentStock[c]<t.infantry)return 'insufficientEquipment';
       if(w.countries.artEquipmentStock[c]<t.artillery)return 'insufficientArtillery';
       return null;
     },
     apply(w,p,issuer){
       const c=actorCountry(w,issuer)!,t=trainingSpec(w,{country:c,customTemplateId:p.templateId as number,customRevision:p.revision as number})!;
+      capCountryManpower(w,c);
       w.countries.manpowerPool[c]-=t.manpower;
       const id=w.nextUnitId++;
       const inf=adjustWarehouse(w,c,'infantry',-t.infantry);
@@ -359,8 +363,11 @@ export function registerAllCommands(): void {
     },
     apply(w, p) {
       const index = w.trainingQueue.findIndex(o => o.id === p.id);
-      refundTraining(w, w.trainingQueue[index]);
+      const order=w.trainingQueue[index];
+      refundTraining(w, order);
       w.trainingQueue.splice(index, 1);
+      // Reconcile only after removing the reservation to avoid double deduction.
+      capCountryManpower(w,order.country);
     },
   });
 

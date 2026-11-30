@@ -1,6 +1,7 @@
 import {effectiveSupply,type Unit,type WorldState} from '../core/state';
 import {adjustWarehouse} from './modelWarehouse';
 import {attributeEquipment} from './issuedEquipment';
+import {capManpowerPools} from './population';
 
 export const DEFAULT_REINFORCEMENT_PRIORITY = 5;
 
@@ -22,6 +23,9 @@ export function reinforceIdleUnits(
       (engagedUnitIds!==undefined&&!engagedUnitIds.has(u.id)&&
         w.prov.controller[u.loc]===u.owner)));
   eligible.sort((a,b)=>getPriority(b)-getPriority(a));
+  // Combat may have changed territorial control before reinforcement.
+  // One reconciliation before the loop: each transfer conserves deployed+pool.
+  capManpowerPools(w);
   for(const u of eligible){
     const c=u.owner, speed=0.5+0.5*effectiveSupply(w,u);
     const mpAdd=Math.min(Math.max(0,u.maxManpower-u.manpower),40*speed,w.countries.manpowerPool[c]);
