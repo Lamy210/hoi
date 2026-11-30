@@ -32,8 +32,10 @@ jobs:
       - run: npm run build
       # Synthetic max-sized garrison workload; a smoke run, not an SLO benchmark.
       - run: npm run bench -- --iterations 2 --warmup 1 --format json
+      - run: npm run bench:tick
       - run: npx playwright install --with-deps chromium
       - run: npm run test:pages
+      - run: npx openspec validate atomic-tick-checkpoint --strict
       - run: npx openspec validate save-scenario-fingerprint --strict
       - run: npx openspec validate world-local-research-equipment --strict
       - run: npx openspec validate phase2-events-basic --strict
