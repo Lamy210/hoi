@@ -10,8 +10,8 @@ describe('実ゲーム人的資源の上限と自然補充',()=>{
     w.countries.manpowerPool[c]=0;
     getSystems().find(s=>s.name==='production')!.fn(w);
     expect(w.countries.manpowerPool[c]).toBe(0);
-    const expected=w.countries.population[c]*MANPOWER_RATE_MONTHLY/w.daysPerMonth;
     tickPopulation(w);
+    const expected=manpowerBudgets(w)[c].recruitablePopulation*MANPOWER_RATE_MONTHLY/w.daysPerMonth;
     expect(w.countries.manpowerPool[c]).toBeCloseTo(expected,6);
   });
   it('訓練予約だけを数え、法定上限から現役と予約を引く',async()=>{

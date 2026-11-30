@@ -128,7 +128,7 @@ export function ContextPanel() {
           <span className="k">{t(lang, 'panel.controller')}</span>
           <span data-testid="controller">{occupied ? <b style={{ color: '#e08b84' }}>{lang === 'ja' ? ctrlC.nameJa : ctrlC.nameEn}（{t(lang, 'panel.occupied')}）</b> : lang === 'ja' ? ctrlC.nameJa : ctrlC.nameEn}</span>
         </div>
-        <div className="kv"><span className="k">{t(lang, 'panel.population')}</span><span>{fmtNumber(lang, meta.provPop[prov])}</span></div>
+        <div className="kv"><span className="k">{t(lang, 'panel.population')}</span><span>{fmtNumber(lang, snap.populationByProvince[prov])}</span></div>
         <div className="kv"><span className="k">{t(lang, 'panel.terrain')}</span><span>{t(lang, 'terrain.' + meta.provTerrain[prov])}</span></div>
         <div className="kv"><span className="k">{t(lang, 'panel.infra')}</span><span>{meta.provInfra[prov]}</span></div>
         <div className="kv"><span className="k">{t(lang, 'panel.supplyEff')}</span><span data-testid="supply-eff">{Math.round(supply * 100)}%</span></div>

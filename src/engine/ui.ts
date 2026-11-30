@@ -183,6 +183,7 @@ export interface UiSnapshot {
   difficulty: number;
   owner: number[];
   controller: number[];
+  populationByProvince: number[];
   supplyEff: number[];
   weather: number[]; // 0=晴 1=雨 2=雪 3=嵐
   season: string;
@@ -433,6 +434,7 @@ export function buildUiSnapshot(w: WorldState, sinceAlertId: number): UiSnapshot
     difficulty: w.difficulty,
     owner: w.prov.owner.slice(),
     controller: w.prov.controller.slice(),
+    populationByProvince: w.prov.population.slice(),
     supplyEff: w.runtime.supplyEff.map((e) => Math.round(e * 1000) / 1000),
     weather: (refreshWeather(w), w.runtime.weatherByProv.slice()),
     season: seasonOfMonth(civilFromDays(w.epochDays + w.tick).m),

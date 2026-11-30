@@ -36,6 +36,7 @@ jobs:
       - run: npm run bench:tick:large
       - run: npx playwright install --with-deps chromium
       - run: npm run test:pages
+      - run: npx openspec validate integer-province-population --strict
       - run: npx openspec validate live-labor-allocation --strict
       - run: npx openspec validate live-manpower-market --strict
       - run: npx openspec validate live-research-budget --strict
