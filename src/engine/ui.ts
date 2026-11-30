@@ -8,6 +8,7 @@ import { activeWarBetween, atWar, effectiveSupply } from './core/state';
 import { refreshWeather, seasonOfMonth } from './systems/weather';
 import { computeScores } from './systems/score';
 import { manpowerBudgets, type ManpowerBudget } from './systems/population';
+import { laborBudgets, type LaborBudget } from './systems/labor';
 import { techDefs, researchBudget, MAX_ACTIVE_RESEARCH, type ResearchAllocation } from './systems/research';
 import { equipmentModels } from './military/equipmentCatalog';
 import { contributionOf } from './diplomacy/peace';
@@ -28,6 +29,7 @@ export interface UiCountry {
   population: number;
   manpowerPool: number;
   manpowerBudget: ManpowerBudget;
+  laborBudget: LaborBudget;
   infEquipmentStock: number;
   artEquipmentStock: number;
   productionShare: number;
@@ -256,6 +258,7 @@ export function buildUiSnapshot(w: WorldState, sinceAlertId: number): UiSnapshot
   const techs = techDefs(w);
   const countries: UiCountry[] = [];
   const manpower=manpowerBudgets(w);
+  const labor=laborBudgets(w);
   for (let c = 0; c < w.countries.count; c++) {
     const atWar: number[] = [];
     for (let e = 0; e < w.countries.count; e++) {
@@ -270,6 +273,7 @@ export function buildUiSnapshot(w: WorldState, sinceAlertId: number): UiSnapshot
       population: w.countries.population[c],
       manpowerPool: w.countries.manpowerPool[c],
       manpowerBudget: manpower[c],
+      laborBudget: labor[c],
       infEquipmentStock: w.countries.infEquipmentStock[c],
       artEquipmentStock: w.countries.artEquipmentStock[c],
       dailyEquipment: dailyEquipmentOutput(w, c),

@@ -4,6 +4,7 @@
 import type { WorldState } from '../core/state';
 import { registerSystem } from '../core/scheduler';
 import { techMods } from './research';
+import { laborBudget } from './labor';
 import { lawOutputFactor } from './politics';
 import { equipmentModels } from '../military/equipmentCatalog';
 import { allocateProductionLines, efficiencyAfterDay, modelDailyOutput, type AllocatedLine } from './equipmentLinePlanner';
@@ -37,7 +38,7 @@ export function forecastProductionLines(w:WorldState,c:number): ProductionLineEs
   const lines=allocateProductionLines(countryProductionLines(w,c),
     w.countries.alive[c] ? w.countries.milFactories[c] : 0).lines;
   const multiplier=w.countries.alive[c]
-    ? (1+aiEquipmentBonus(w,c))*lawOutputFactor(w,c)*(1+techMods(w,c,'factoryOutput'))
+    ? (1+aiEquipmentBonus(w,c))*lawOutputFactor(w,c)*(1+techMods(w,c,'factoryOutput'))*laborBudget(w,c).industryFill
     : 0;
   return lines.map(line=>{
     const model=catalog.get(line.modelId);
@@ -59,7 +60,7 @@ export function dailyEquipmentOutput(w: WorldState, c: number): { infantry: numb
   }
   const share = w.productionShare[c] ?? 0.2;
   const bonus = aiEquipmentBonus(w, c);
-  const lawTech = lawOutputFactor(w, c) * (1 + techMods(w, c, 'factoryOutput'));
+  const lawTech = lawOutputFactor(w, c) * (1 + techMods(w, c, 'factoryOutput')) * laborBudget(w,c).industryFill;
   const factories = w.countries.milFactories[c];
   return { infantry: factories * (1 - share) * EQUIPMENT_PER_FACTORY_DAY * (1 + bonus) * lawTech,
     artillery: factories * share * ART_PER_FACTORY_DAY * (1 + bonus) * lawTech };
@@ -87,7 +88,7 @@ export function registerProductionSystem(): void {
           recordModelProduction(w,c,lines);
           for(const line of lines)creditModelWarehouse(w,c,line.modelId,line.estimatedDailyOutput);
           for(const allocated of lines){
-            if(allocated.allocatedFactories===0||!allocated.unlocked)continue;
+            if(allocated.allocatedFactories===0||!allocated.unlocked||allocated.estimatedDailyOutput===0)continue;
             const original=w.productionLines.find(l=>l.id===allocated.id)!;
             original.efficiency=efficiencyAfterDay(original.efficiency,allocated.allocatedFactories);
           }

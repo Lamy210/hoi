@@ -4,6 +4,7 @@ import type { WorldState } from '../core/state';
 import { registerSystem } from '../core/scheduler';
 import { civilFromDays } from '../clock/date';
 import type { Pack, TechDef } from '../scenario/types';
+import { laborBudget } from './labor';
 
 export const MAX_ACTIVE_RESEARCH = 2;
 export const TECH_MOD_KEYS = ['factoryOutput', 'orgRegen', 'supplyRadius', 'researchRate', 'living', 'infantryAttack', 'infantryDefense', 'artilleryAttack'] as const;
@@ -37,7 +38,7 @@ export function researchPointsPerDay(w: WorldState, c: number): number {
   const literacy = 0.5 + w.literacy[c] * 0.5;
   const stability = 0.6 + w.stability[c] * 0.4;
   const edu = 0.5 + w.budgetEdu[c]; // 0.5〜1.5倍
-  return base * literacy * stability * edu * (1 + techMods(w, c, 'researchRate'));
+  return base * literacy * stability * edu * (1 + techMods(w, c, 'researchRate')) * laborBudget(w,c).researchFill;
 }
 
 export interface ResearchAllocation {

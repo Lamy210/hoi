@@ -327,6 +327,8 @@ export interface WorldState {
     scenarioFingerprint: string;
     /** Live simulation semantics pinned at build/load, not a cache. */
     rulesetVersion: string;
+    /** Ephemeral day-start labor reservation; cleared before commit. */
+    dailyLabor?: import('../systems/labor').LaborBudget[];
     /** Scenario-local catalogs; not serialized, rebuilt from the pinned pack. */
     techDefs: readonly import('../scenario/types').TechDef[];
     equipmentModels: readonly import('../scenario/types').EquipmentModelDef[];
