@@ -1,10 +1,9 @@
-import {describe,it,expect} from 'vitest';
+import {describe,it,expect,vi} from 'vitest';
 import {loadTestPack} from '../helpers';
 import {makeLargeWorldPack,createLargeWorldEngine} from '../../tools/largeWorldFixture';
 import {hashWorld} from '../../src/engine/core/hash';
 import {checkpointWorld} from '../../src/engine/core/tickTransaction';
 import {getSystems} from '../../src/engine/core/scheduler';
-import {vi} from 'vitest';
 
 describe('large world benchmark fixture',()=>{
   it('has 2000 connected-grid provinces, 500 divisions and 20 valid initial fronts',async()=>{
@@ -22,6 +21,7 @@ describe('large world benchmark fixture',()=>{
       expect(w.fronts).toHaveLength(20);
       expect(w.units.filter(u=>u.frontId>=0)).toHaveLength(100);
       expect(w.wars).toHaveLength(mode==='war'?4:0);
+      expect(w.fronts.filter(f=>f.stance==='attack')).toHaveLength(mode==='war'?12:0);
       expect(w.fronts.every(f=>f.paused===(mode==='peace'))).toBe(true);
       for(const f of w.fronts){
         expect(f.provinces.every(p=>w.prov.owner[p]===f.owner)).toBe(true);

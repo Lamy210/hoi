@@ -12,6 +12,7 @@ async function main(){
     const times={legacy:[] as number[],atomic:[] as number[]};
     if(hashWorld(legacy.world)!==hashWorld(atomic.world))throw new Error('initial hash mismatch');
     const startHeap=process.memoryUsage().heapUsed;
+    let battleDays=0,maxActiveBattles=0,maxFronts=legacy.world.fronts.length,maxLiveDivisions=500;
     for(let day=0;day<35;day++){
       // Alternate ordering to reduce systematic first-run bias.
       const order=day%2===0?(['legacy','atomic'] as const):(['atomic','legacy'] as const);
@@ -22,6 +23,11 @@ async function main(){
         if(day>=5)times[key].push(duration);
       }
       if(hashWorld(legacy.world)!==hashWorld(atomic.world))throw new Error(mode+' hash mismatch at day '+day);
+      const battles=legacy.world.runtime.activeBattles.size;
+      if(battles>0)battleDays++;
+      maxActiveBattles=Math.max(maxActiveBattles,battles);
+      maxFronts=Math.max(maxFronts,legacy.world.fronts.length);
+      maxLiveDivisions=Math.max(maxLiveDivisions,legacy.world.units.filter(u=>!u.destroyed).length);
     }
     const a=legacy.serialize(),b=atomic.serialize();
     if(a.length!==b.length||a.some((v,i)=>v!==b[i]))throw new Error(mode+' save mismatch');
@@ -32,6 +38,7 @@ async function main(){
     results.push({mode,provinces:pack.provinces.length,countries:pack.countries.length,
       initialDivisions:500,initialFronts:20,finalDivisions:legacy.world.units.filter(u=>!u.destroyed).length,
       finalFronts:legacy.world.fronts.length,finalWars:legacy.world.wars.filter(w=>w.status!=='ended').length,
+      battleDays,maxActiveBattles,maxFronts,maxLiveDivisions,
       legacy:stats(times.legacy),atomic:stats(times.atomic),
       combinedHeapDeltaKiB:(process.memoryUsage().heapUsed-startHeap)/1024,
       hashesMatch:true,saveBytesMatch:true,saveBytes:a.length});
