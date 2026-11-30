@@ -50,6 +50,18 @@ describe('exclusive aggregate civilian labor',()=>{
     try{expect(()=>e.stepTick()).toThrow('daily fault');expect(w.runtime.dailyLabor).toBeUndefined();}
     finally{spy.mockRestore();}
   });
+  it('does not create free staffing when capacity expands within a day',async()=>{
+    const e=await createTestEngine(),w=e.world,c=w.playerCountry;
+    w.gdp[c]=0;w.countries.milFactories[c]=0;
+    withDailyLabor(w,()=>{
+      expect(laborBudget(w,c).industry).toBe(0);
+      expect(laborBudget(w,c).researchers).toBe(0);
+      w.gdp[c]=1000000;w.countries.milFactories[c]=10;
+      expect(researchPointsPerDay(w,c)).toBe(0);
+      expect(dailyEquipmentOutput(w,c)).toEqual({infantry:0,artillery:0});
+    });
+    expect(researchPointsPerDay(w,c)).toBeGreaterThan(0);
+  });
   it('staffs construction by ID and stops occupied construction without spending',async()=>{
     const e=await createTestEngine(),w=e.world,c=w.playerCountry,p=w.countries.capital[c];
     w.countries.milFactories[c]=0;w.gdp[c]=0;

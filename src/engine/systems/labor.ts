@@ -32,7 +32,8 @@ export function laborBudgets(w:WorldState):LaborBudget[]{
     const take=(demand:number)=>{const n=Math.min(left,demand);left-=n;return n;};
     const alive=w.countries.alive[c];
     const industryDemand=alive?Math.ceil(w.countries.milFactories[c]*LABOR_RULES.workersPerFactory):0;
-    const researchDemand=alive?Math.ceil(Math.max(0,w.gdp[c]/100000+w.countries.milFactories[c]*0.02)/LABOR_RULES.baseRPPerResearcher):0;
+    const researchBase=alive?Math.max(0,w.gdp[c]/100000+w.countries.milFactories[c]*0.02):0;
+    const researchDemand=Math.ceil(researchBase/LABOR_RULES.baseRPPerResearcher);
     const industry=take(industryDemand),researchers=take(researchDemand);
     const ids=projects[c].sort((a,b)=>a-b);
     const staffedProjects=ids.slice(0,Math.floor(left/LABOR_RULES.workersPerConstruction));
@@ -43,7 +44,7 @@ export function laborBudgets(w:WorldState):LaborBudget[]{
       constructionDemand:ids.length*LABOR_RULES.workersPerConstruction,construction,staffedProjects,
       serviceDemand,services,unallocated:left,
       industryFill:industryDemand>0?industry/industryDemand:1,
-      researchFill:researchDemand>0?researchers/researchDemand:1};
+      researchFill:researchBase>0?Math.min(1,researchers*LABOR_RULES.baseRPPerResearcher/researchBase):1};
   });
 }
 
@@ -52,6 +53,15 @@ export function laborBudgets(w:WorldState):LaborBudget[]{
  */
 export function laborBudget(w:WorldState,c:number):LaborBudget{
   return (w.runtime.dailyLabor??laborBudgets(w))[c];
+}
+// Revalidate physical demand against the frozen staffing count. GDP or factory
+// changes inside a day must not grant unreserved staffing.
+export function industryStaffingFactor(w:WorldState,c:number):number {
+  const demand=w.countries.milFactories[c]*LABOR_RULES.workersPerFactory;
+  return demand>0?Math.min(1,laborBudget(w,c).industry/demand):1;
+}
+export function staffedResearchBase(w:WorldState,c:number,base:number):number {
+  return Math.min(base,laborBudget(w,c).researchers*LABOR_RULES.baseRPPerResearcher);
 }
 export function withDailyLabor(w:WorldState,run:()=>void):void{
   if(w.runtime.dailyLabor)throw new Error('nested daily labor scope');
