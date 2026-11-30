@@ -2,6 +2,7 @@
 // 参照整合を再検証し、違反は全件収集して拒否する。
 import type { Pack } from './types';
 import { scenarioFingerprint } from './loader';
+import { CURRENT_RULESET_VERSION } from '../core/ruleset';
 import type { WorldState } from '../core/state';
 import { TERRAIN } from '../core/state';
 import { buildAdjacency } from '../map/adjacency';
@@ -160,6 +161,7 @@ export function buildWorld(pack: Pack, opts: BuildOptions): WorldState {
     nextTreatyId: 1,
     runtime: {
       scenarioFingerprint: scenarioFingerprint(pack),
+      rulesetVersion: CURRENT_RULESET_VERSION,
       eventDefs: structuredClone(pack.events ?? []),
       techDefs: structuredClone(pack.techs ?? []),
       equipmentModels: structuredClone(pack.equipmentModels ?? []),

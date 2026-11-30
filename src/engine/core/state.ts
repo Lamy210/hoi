@@ -325,6 +325,8 @@ export interface WorldState {
     eventDefs: readonly import('../scenario/types').EventDef[];
     /** Identity of the scenario used to initialize this world. */
     scenarioFingerprint: string;
+    /** Live simulation semantics pinned at build/load, not a cache. */
+    rulesetVersion: string;
     /** Scenario-local catalogs; not serialized, rebuilt from the pinned pack. */
     techDefs: readonly import('../scenario/types').TechDef[];
     equipmentModels: readonly import('../scenario/types').EquipmentModelDef[];
