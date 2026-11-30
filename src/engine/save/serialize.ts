@@ -12,6 +12,7 @@ import { validateModelProductionLedger } from '../systems/modelProductionLedger'
 import { validateModelWarehouse } from '../systems/modelWarehouse';
 import { validateIssuedEquipment } from '../systems/issuedEquipment';
 import { hashWorld } from '../core/hash';
+import { assertPopulationIntegrity, integerPopulation, reconcileOwnedPopulation } from '../core/populationLedger';
 import { CURRENT_RULESET_VERSION, isCurrentRuleset } from '../core/ruleset';
 import type { WorldState } from '../core/state';
 import { buildAdjacency } from '../map/adjacency';
@@ -144,6 +145,7 @@ function packStores(w: WorldState): Record<string, unknown> {
 export function serializeWorld(w: WorldState, pack: Pack): Uint8Array {
   if (!isCurrentRuleset(w.runtime.rulesetVersion)) throw new Error('world ruleset does not match engine');
   const fingerprint = scenarioFingerprint(pack);
+  assertPopulationIntegrity(w);
   if (fingerprint !== w.runtime.scenarioFingerprint) throw new Error('scenario changed since world creation');
   const header: SaveHeader = {
     v: SAVE_SCHEMA_VERSION,
@@ -531,5 +533,10 @@ function deserializeWorldInternal(buf: Uint8Array, pack: Pack): LoadResult {
     return { world: null, violations: ['integrity mismatch: expected ' + h.integrity + ' got ' + actual] };
   }
   if (h.v < 6) w.commandWatermarks = legacyWatermarks(w);
+  try {
+    // Verify historical integrity before migrating its old continuous values.
+    if(h.v<23){w.prov.population=w.prov.population.map(integerPopulation);reconcileOwnedPopulation(w);}
+    assertPopulationIntegrity(w);
+  }catch(error){return {world:null,violations:[String((error as Error).message)]};}
   return { world: w, violations: [] };
 }

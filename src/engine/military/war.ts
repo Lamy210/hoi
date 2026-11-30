@@ -4,6 +4,7 @@ import {releaseEquipmentAttribution} from '../systems/issuedEquipment';
 import type { War, WorldState } from '../core/state';
 import { annulTreatiesBetween, annulTreatiesOf } from '../diplomacy/treaties';
 import { validateDemands } from '../diplomacy/peace';
+import { reconcileOwnedPopulation } from '../core/populationLedger';
 
 export function startWar(w: WorldState, aggressor: number, defender: number, cb: boolean): War {
   // 宣戦による条約自動解除（diplomacy-system仕様: 不可侵条約は宣戦で解除）
@@ -70,6 +71,7 @@ export function endWar(w: WorldState, war: War, mode: 'white' | 'demand' | 'vict
     }
   }
   w.runtime.supplyDirty = true;
+  reconcileOwnedPopulation(w);
   // 戦争終結で条約は全解除（diplomacy-system仕様）
   annulTreatiesBetween(w, war.aggressor, war.defender, 'annulled');
   applyRelationDelta(w, war.aggressor, war.defender, 10);
@@ -119,6 +121,7 @@ export function checkAnnexation(w: WorldState): number[] {
     }
     annexed.push(c);
   }
+  if(annexed.length)reconcileOwnedPopulation(w);
   return annexed;
 }
 

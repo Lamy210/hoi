@@ -3,6 +3,7 @@
 import type { Pack } from './types';
 import { scenarioFingerprint } from './loader';
 import { CURRENT_RULESET_VERSION } from '../core/ruleset';
+import { integerPopulation, reconcileOwnedPopulation } from '../core/populationLedger';
 import type { WorldState } from '../core/state';
 import { TERRAIN } from '../core/state';
 import { buildAdjacency } from '../map/adjacency';
@@ -37,6 +38,7 @@ export function buildWorld(pack: Pack, opts: BuildOptions): WorldState {
 
   for (const p of pack.provinces) {
     if (!ctryIdx.has(p.owner)) violations.push('province ' + p.id + ': unknown owner ' + p.owner);
+    if(!Number.isFinite(p.population)||p.population<0||p.population>Number.MAX_SAFE_INTEGER) violations.push('province '+p.id+': invalid population');
   }
   for (const c of pack.countries) {
     if (!provIdx.has(c.capital)) violations.push('country ' + c.id + ': capital missing ' + c.capital);
@@ -77,7 +79,7 @@ export function buildWorld(pack: Pack, opts: BuildOptions): WorldState {
       controller: pack.provinces.map((p) => ctryIdx.get(p.owner)!),
       terrain: pack.provinces.map((p) => terrainIndex.get(p.terrain)!),
       infra: pack.provinces.map((p) => p.infra),
-      population: pack.provinces.map((p) => p.population),
+      population: pack.provinces.map((p) => integerPopulation(p.population)),
       cx: pack.provinces.map((p) => p.centroid[0]),
       cy: pack.provinces.map((p) => p.centroid[1]),
       cosLat: pack.provinces.map((p) => p.cosLat),
@@ -236,6 +238,7 @@ export function buildWorld(pack: Pack, opts: BuildOptions): WorldState {
   if (violations.length > 0) throw new WorldBuildError(violations);
 
   // 指揮官の決定論生成（phase2-equipment-production）
+  reconcileOwnedPopulation(w);
   generateCommanders(w);
   // 派生値の初期計算
   recomputeSupply(w);
