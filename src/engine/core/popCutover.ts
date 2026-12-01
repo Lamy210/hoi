@@ -65,6 +65,12 @@ export function planPopCutover(seeds:readonly ProvinceDemographicSeed[],
   const seedIds=new Set(seeds.map(s=>s.provinceId));
   if(authorities.some(p=>!seedIds.has(p.provinceId)))throw new RangeError('missing province demographic seed');
   const countries=new Set(countryIds),rights=new Map(authorities.map(p=>[p.provinceId,p]));
+  // Empty provinces produce no cohort rows, so validate references on the
+  // seeds themselves as well as on the projected nonempty cohorts.
+  for(const seed of seeds){
+    if(!rights.has(seed.provinceId))throw new RangeError('unknown seed province');
+    if(!countries.has(seed.citizenshipId))throw new RangeError('unknown seed citizenship');
+  }
   const rounded=roundLegacyPersonnel(legacy);
   if(rounded.some(r=>!countries.has(r.countryId)))throw new RangeError('unknown legacy personnel country');
   // Per-country cursors avoid rescanning exhausted origins for every division.
@@ -99,5 +105,9 @@ export function planPopCutover(seeds:readonly ProvinceDemographicSeed[],
   const after=projectCohorts(next.cohorts,authorities,countryIds);
   if(after.total!==projection.total||after.provinces.some((p,i)=>p.residents!==projection.provinces[i].residents))
     throw new Error('cutover population conservation violation');
-  return {rounding:rounded,cohorts:next.cohorts,reservations:next.reservations,projection:after};
+  // A zero-person active division cannot be silently deleted or activated
+  // during cutover. Report it explicitly; this preview never changes units.
+  const zeroUnitAssignments=rounded.filter(r=>r.assignment.kind==='unit'&&r.count===0)
+    .map(r=>({countryId:r.countryId,unitId:r.assignment.id,legacyAmount:r.amount}));
+  return {rounding:rounded,cohorts:next.cohorts,reservations:next.reservations,projection:after,zeroUnitAssignments};
 }

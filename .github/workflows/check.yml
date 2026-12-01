@@ -43,6 +43,7 @@ jobs:
       - run: npx openspec validate pop-cohort-projection --strict
       - run: npx openspec validate pop-personnel-reservations --strict
       - run: npx openspec validate pop-cutover-preview --strict
+      - run: npx openspec validate pop-flow-carry --strict
       - run: npx openspec validate integer-province-population --strict
       - run: npx openspec validate live-labor-allocation --strict
       - run: npx openspec validate live-manpower-market --strict
