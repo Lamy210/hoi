@@ -27,6 +27,14 @@ describe('integrated strategy rules invariants',()=>{
     expect(allocatedResearch(rp,[2,1,1],3).reduce((a,b)=>a+b,0)).toBeCloseTo(rp);
     expect(researchAhead(2026,2028)).toBeCloseTo(3.1);
   });
+  it('研究者ゼロはRPゼロ、少人数でも人数比例で架空RPを生成しない',()=>{
+    const n=strategyFixture().nations[0];
+    const rp=(researchers:number)=>researchPerDay({...n,population:{...n.population,researchers}},0.8);
+    expect(rp(0)).toBe(0);
+    expect(rp(1)).toBeGreaterThan(0);
+    expect(rp(2)).toBeCloseTo(rp(1)*2);
+    expect(rp(10)).toBeCloseTo(rp(1)*10);
+  });
   it('需給ゼロで価格は有限・有界。取引は実支払数量に制限',()=>{
     const q=strategyFixture().quotes[0];
     expect(nextPrice(q)).toBeGreaterThan(q.price);
