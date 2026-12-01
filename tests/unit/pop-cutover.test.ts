@@ -32,6 +32,19 @@ describe('POP cutover preview',()=>{
     assertPersonnelReservations(result.cohorts,result.reservations);
     expect(planPopCutover([...seeds].reverse(),[...rights].reverse(),['B','A'],[...input].reverse())).toEqual(result);
   });
+  it('validates zero-population seed references and reports zero-person units',()=>{
+    const empty:ProvinceDemographicSeed={...seeds[0],provinceId:'P3',population:0};
+    const extraRights=[...rights,{provinceId:'P3',ownerId:'A',controllerId:'A'}];
+    expect(()=>planPopCutover([...seeds,empty],rights,['A','B'],[])).toThrow('unknown seed province');
+    expect(()=>planPopCutover([...seeds,{...empty,citizenshipId:'Z'}],extraRights,['A','B'],[])).toThrow('unknown seed citizenship');
+    const input=[entry('Z',0.1),entry('A',0.2),entry('P',0.2,'pool'),entry('T',5,'training')];
+    const result=planPopCutover([...seeds,empty],extraRights,['A','B'],input);
+    expect(result.zeroUnitAssignments).toEqual([{countryId:'A',unitId:'A',legacyAmount:0.2},{countryId:'A',unitId:'Z',legacyAmount:0.1}]);
+    // Pool and unit tie breaks are canonical: pool sorts before unit.
+    expect(result.rounding.find(r=>r.assignment.id==='P')?.count).toBe(1);
+    expect(result.projection.provinces.find(p=>p.provinceId==='P3')?.residents).toBe(0);
+    expect(planPopCutover([...seeds,empty].reverse(),[...extraRights].reverse(),['B','A'],[...input].reverse())).toEqual(result);
+  });
   it('fails closed on insufficient population and invalid inputs without mutating seeds',()=>{
     const snapshot=structuredClone(seeds);
     expect(()=>planPopCutover(seeds,rights,['A','B'],[entry('P',61,'pool')])).toThrow('insufficient adult population');
