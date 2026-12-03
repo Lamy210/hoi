@@ -59,7 +59,7 @@ export function ResearchTree({ snap, lang, pending }: { snap: UiSnapshot; lang: 
       <span>{ja ? '稼働中' : 'Active'}: {player.research.active.length} / {player.research.maxSlots}</span>
       <span data-testid="research-rp-budget">{ja ? '国家研究力' : 'National research budget'}: {player.research.totalRP.toFixed(2)} RP/{ja ? '日' : 'day'}</span>
     </div>
-    {pending > 0 && <p role="status" data-testid="research-pending-hint" className="muted">{ja ? '未適用の命令があります。一時停止中は「命令を適用」、進行中は次の処理を待ってください。' : 'Orders are pending. While paused, apply pending orders; while running, wait for the next update.'}</p>}
+    {pending > 0 && <p role="status" data-testid="research-pending-hint" className="muted">{ja ? '未適用の命令があります。一時停止中は1日進める操作で命令を反映してください。進行中は次の日を待ってください。' : 'Orders are pending. While paused, advance one day to apply them. While running, wait for the next day.'}</p>}
     <div className="research-active">
       {player.research.active.length === 0 && <span className="muted">{ja ? '稼働中の研究はありません' : 'No active research'}</span>}
       {player.research.active.map(a => {
