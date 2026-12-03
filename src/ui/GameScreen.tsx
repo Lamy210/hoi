@@ -68,6 +68,34 @@ export function GameScreen() {
   const marqueePointer=useRef<{id:number;origin:{x:number;y:number}}|null>(null);
   const rosterRangeAnchor=useRef<number|null>(null);
   const skipFocusId=useRef<number|null>(null);
+  // Reset the transient gesture before changing modes; never submit an order here.
+  function resetMapGesture(){
+    const pointer=marqueePointer.current;
+    marqueePointer.current=null;
+    const layer=mapRef.current?.querySelector('[data-testid="map-marquee-layer"]');
+    if(pointer&&layer?.hasPointerCapture(pointer.id))layer.releasePointerCapture(pointer.id);
+    setMarquee(null);
+    targetStrokeRef.current=[];
+    setTargetStroke([]);
+    suppressDraftClick.current=false;
+  }
+  function cancelMapCommand(){
+    resetMapGesture();
+    setMoveMode(false);setAttackMode(false);setDestination('');
+    setMarqueeMode(false);setFrontDraft(null);setFrontTargetId(null);
+  }
+  useEffect(() => {
+    const onEscape=(e:KeyboardEvent)=>{
+      if(e.key!=='Escape'||e.defaultPrevented||appStore.get().panel)return;
+      const target=e.target as Element|null;
+      if(target?.closest('input,textarea,select,[contenteditable]'))return;
+      if(!moveMode&&!attackMode&&!marqueeMode&&!frontDraft&&frontTargetId===null)return;
+      e.preventDefault();e.stopImmediatePropagation();
+      if(!e.repeat)cancelMapCommand();
+    };
+    window.addEventListener('keydown',onEscape,true);
+    return ()=>window.removeEventListener('keydown',onEscape,true);
+  },[moveMode,attackMode,marqueeMode,frontDraft,frontTargetId]);
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
       const target = e.target as HTMLElement | null;
@@ -338,19 +366,17 @@ export function GameScreen() {
     if (focus && first) rendererRef.current?.focusProvince(first.loc);
   }
   function toggleMoveSelection() {
+    resetMapGesture();
     setFrontDraft(null);setFrontTargetId(null);
     setMarqueeMode(false);
-    setMarquee(null);
-    marqueePointer.current=null;
     setAttackMode(false);
     setDestination('');
     setMoveMode(!moveMode);
   }
   function toggleAttackSelection() {
+    resetMapGesture();
     setFrontDraft(null);setFrontTargetId(null);
     setMarqueeMode(false);
-    setMarquee(null);
-    marqueePointer.current=null;
     setMoveMode(false);
     setDestination('');
     setAttackMode(!attackMode);
@@ -389,7 +415,7 @@ export function GameScreen() {
       { prov: rendererRef.current?.pickAt(e.clientX, e.clientY) ?? null, marker: false };
   }
   function handleMapContext(e: React.MouseEvent) {
-    if(frontDraft||frontTargetId!==null){e.preventDefault();return;}
+    if(marqueeMode||frontDraft||frontTargetId!==null){e.preventDefault();return;}
     if (!chosen.length) return;
     e.preventDefault();
     const { prov } = provinceFromEvent(e);
@@ -466,6 +492,7 @@ export function GameScreen() {
   function beginMarquee(e:ReactPointerEvent<HTMLDivElement>){
     if(e.button!==0 || marqueePointer.current || !mapReady) return;
     e.preventDefault();
+    suppressDraftClick.current=false;
     const origin=pointInMarquee(e);
     marqueePointer.current={id:e.pointerId,origin};
     if(frontTargetId!==null){
@@ -529,9 +556,8 @@ export function GameScreen() {
     else selectUnits(next,false);
   }
   function toggleMarquee(){
+    resetMapGesture();
     setFrontDraft(null);setFrontTargetId(null);
-    marqueePointer.current=null;
-    setMarquee(null);
     setMarqueeMode(!marqueeMode);
     setMoveMode(false);
     setAttackMode(false);
@@ -540,6 +566,7 @@ export function GameScreen() {
 
   function startFrontDraft(){
     if(!mapReady||!frontEnemyOptions.length)return;
+    resetMapGesture();
     setFrontDraft({enemy:player.atWar[0]??frontEnemyOptions[0],provinces:[]});
     setFrontDraftSource(selectedIds.length?'selected':'none');
     setFrontTargetId(null);
@@ -551,6 +578,7 @@ export function GameScreen() {
   function selectFrontForEdit(frontId:number){
     const existing=activeFronts.find(f=>f.id===frontId);
     if(!existing||!mapReady)return;
+    resetMapGesture();
     setFrontDraft({enemy:existing.enemy,provinces:[...new Set(existing.provinces)].sort((a,b)=>a-b),
       edit:{id:existing.id,revision:existing.revision,before:[...existing.provinces]}});
     setFrontDraftSource('none');
@@ -567,6 +595,7 @@ export function GameScreen() {
 
   function startFrontTarget(){
     if(!mapReady||!activeFronts.length)return;
+    resetMapGesture();
     setFrontTargetId(activeFronts[0].id);
     setFrontDraft(null);
     setMarqueeMode(false);
@@ -720,14 +749,14 @@ export function GameScreen() {
           <button type="button" data-testid="map-box-select" aria-pressed={marqueeMode} disabled={!mapReady}
             onClick={toggleMarquee}>{marqueeMode?(lang==='ja'?'範囲選択を終了':'Exit box select'):(lang==='ja'?'▱ 範囲選択':'▱ Box select')}</button>
           <button type="button" data-testid="map-front-draw" disabled={!mapReady||!frontEnemyOptions.length}
-            aria-pressed={frontDraft!==null&&!frontDraft.edit} onClick={()=>frontDraft&&!frontDraft.edit?setFrontDraft(null):startFrontDraft()}>
+            aria-pressed={frontDraft!==null&&!frontDraft.edit} onClick={()=>frontDraft&&!frontDraft.edit?cancelMapCommand():startFrontDraft()}>
             {frontDraft&&!frontDraft.edit?(lang==='ja'?'戦線指定終了':'Exit front draft'):(lang==='ja'?'✎ 戦線指定':'Draw front')}</button>
           <button type="button" data-testid="map-front-edit" disabled={!mapReady||!activeFronts.length}
             aria-pressed={frontDraft?.edit!==undefined}
-            onClick={()=>frontDraft?.edit?setFrontDraft(null):startFrontEdit()}>
+            onClick={()=>frontDraft?.edit?cancelMapCommand():startFrontEdit()}>
             {frontDraft?.edit?(lang==='ja'?'編集終了':'Exit edit'):(lang==='ja'?'✎ 戦線を修正':'Edit frontline')}</button>
           <button type="button" data-testid="map-front-target-mode" disabled={!mapReady||!activeFronts.length}
-            aria-pressed={frontTargetId!==null} onClick={()=>frontTargetId!==null?setFrontTargetId(null):startFrontTarget()}>
+            aria-pressed={frontTargetId!==null} onClick={()=>frontTargetId!==null?cancelMapCommand():startFrontTarget()}>
             {frontTargetId!==null?(lang==='ja'?'目標指定終了':'Exit objective'):(lang==='ja'?'◇ 攻勢目標':'Set objective')}</button>
         </div>
         {frontDraft&&<div className="map-front-planner" data-testid="map-front-planner">
@@ -786,7 +815,7 @@ export function GameScreen() {
                 lang==='ja'?(frontDraftSource==='none'?'戦線を作成':'戦線作成と部隊編入'):(frontDraftSource==='none'?'Create front':'Create and assign')}</button>
             <button data-testid="map-front-clear" disabled={!frontDraft.provinces.length} onClick={()=>
               setFrontDraft({...frontDraft,provinces:[]})}>{lang==='ja'?'指定解除':'Clear'}</button>
-            <button data-testid={frontDraft.edit?'map-front-edit-cancel':'map-front-cancel'} onClick={()=>setFrontDraft(null)}>{lang==='ja'?'キャンセル':'Cancel'}</button>
+            <button data-testid={frontDraft.edit?'map-front-edit-cancel':'map-front-cancel'} onClick={cancelMapCommand}>{lang==='ja'?'キャンセル':'Cancel'}</button>
           </div>
           <small className="muted">{frontDraft.edit
             ?(lang==='ja'?'保存するまでは作戦に反映されません。0州の戦線は保存できません。':'Changes do not affect orders until saved. An empty front cannot be saved.')
@@ -807,12 +836,12 @@ export function GameScreen() {
               onClick={()=>{
                 if(targetFront){engineClient.command('setFrontStance',{frontId:targetFront.id,stance:targetFront.stance,targets:[]});setFrontTargetId(null);}
               }}>{lang==='ja'?'目標を自動選択へ戻す':'Clear objectives'}</button>
-            <button data-testid="map-target-cancel" onClick={()=>setFrontTargetId(null)}>{lang==='ja'?'キャンセル':'Cancel'}</button>
+            <button data-testid="map-target-cancel" onClick={cancelMapCommand}>{lang==='ja'?'キャンセル':'Cancel'}</button>
           </div>
         </div>}
         {marqueeMode&&<div className="map-marquee-hint" data-testid="map-marquee-hint" role="status">
-          {lang==='ja'?'ドラッグで師団を囲む · Ctrl/⌘/Shift:追加 · Alt:除外 · 最大256師団':
-            'Drag around divisions · Ctrl/⌘/Shift: add · Alt: remove · max 256'}
+          {lang==='ja'?'ドラッグで師団を囲む · Ctrl/⌘/Shift:追加 · Alt:除外 · 最大256師団 · Esc:終了':
+            'Drag around divisions · Ctrl/⌘/Shift: add · Alt: remove · max 256 · Esc: exit'}
         </div>}
         {mapError && <div className="status-toast" role="alert">{mapError}</div>}
         {hoverProv !== null && hoverPos && (
