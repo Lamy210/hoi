@@ -45,8 +45,9 @@ export function ResearchTree({ snap, lang, pending }: { snap: UiSnapshot; lang: 
   const equipmentModels = snap.equipmentModels ?? [];
   const progressOf = (id: string) => player.research.active.find(a => a.id === id);
   const penaltyOf = (t: UiTechDef) => researchEraPenalty(currentYear,t.year);
+  const query = filter.trim().toLowerCase();
   const visible = snap.techs.filter(t => (category === 'all' || t.cat === category) &&
-    (name(t).toLowerCase().includes(filter.toLowerCase()) || t.id.includes(filter.toLowerCase()) || String(t.year || '').includes(filter)));
+    (name(t).toLowerCase().includes(query) || t.id.toLowerCase().includes(query) || String(t.year || '').includes(query)));
   const categoriesVisible = categories.filter(c => visible.some(t => t.cat === c));
   const canStart = (t: UiTechDef) => !done.has(t.id) && !progressOf(t.id) &&
     t.req.every(r => done.has(r)) && player.research.active.length < player.research.maxSlots && pending === 0;
@@ -58,6 +59,7 @@ export function ResearchTree({ snap, lang, pending }: { snap: UiSnapshot; lang: 
       <span>{ja ? '稼働中' : 'Active'}: {player.research.active.length} / {player.research.maxSlots}</span>
       <span data-testid="research-rp-budget">{ja ? '国家研究力' : 'National research budget'}: {player.research.totalRP.toFixed(2)} RP/{ja ? '日' : 'day'}</span>
     </div>
+    {pending > 0 && <p role="status" data-testid="research-pending-hint" className="muted">{ja ? '未適用の命令があります。一時停止中は「命令を適用」、進行中は次の処理を待ってください。' : 'Orders are pending. While paused, apply pending orders; while running, wait for the next update.'}</p>}
     <div className="research-active">
       {player.research.active.length === 0 && <span className="muted">{ja ? '稼働中の研究はありません' : 'No active research'}</span>}
       {player.research.active.map(a => {
@@ -110,7 +112,7 @@ export function ResearchTree({ snap, lang, pending }: { snap: UiSnapshot; lang: 
                   {penalty > 1 && <small className="research-penalty">{ja ? '年代先行' : 'Ahead of time'} ×{penalty.toFixed(2)}</small>}
                   {completed ? <strong className="research-complete">{ja ? '研究完了' : 'Completed'}</strong> :
                     active ? <progress max={t.days} value={active.progress} title={String(Math.round(active.progress / t.days * 100)) + '%'} /> :
-                    <button data-testid={'research-' + t.id} disabled={!canStart(t)} onClick={() => engineClient.command('startResearch', { techId: t.id })}>{locked ? (ja ? '前提不足' : 'Locked') : player.research.active.length >= player.research.maxSlots ? (ja ? '研究枠満杯' : 'Slots full') : (ja ? '研究開始' : 'Research')}</button>}
+                    <button data-testid={'research-' + t.id} disabled={!canStart(t)} onClick={() => engineClient.command('startResearch', { techId: t.id })}>{locked ? (ja ? '前提不足' : 'Locked') : player.research.active.length >= player.research.maxSlots ? (ja ? '研究枠満杯' : 'Slots full') : pending > 0 ? (ja ? '命令適用待ち' : 'Orders pending') : (ja ? '研究開始' : 'Research')}</button>}
                   <small>{ja ? '必要研究量' : 'Research cost'}: {t.days}{penalty > 1 ? ' (×' + penalty.toFixed(2) + ')' : ''}</small>
                 </article>;
               })}
