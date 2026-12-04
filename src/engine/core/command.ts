@@ -19,6 +19,12 @@ export function registerCommand(type: string, h: Handler): void {
   registry.set(type, h);
 }
 
+/** Read-only validation for previews; does not consume sequences or journal entries. */
+export function validateCommandPreview(w:WorldState,type:string,p:Record<string,unknown>,issuer:string):string|null {
+  const handler=registry.get(type);
+  return handler?handler.validate(w,p,issuer):'unknownCommand';
+}
+
 export interface ApplyResult {
   issuer: string;
   seq: number;
