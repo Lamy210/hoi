@@ -443,3 +443,6 @@ input, select {
 .naval-model-directory summary {font-size:12px;cursor:pointer;}
 .naval-model-entry {display:grid;gap:2px;font-size:11px;padding:5px;
   border-top:1px solid #34495d;}
+
+.command-rejections { padding: 6px 10px; background: #412a29; border: 1px solid #ad756c; color: #f6dedb; font-size: 13px; max-height: 150px; overflow-y: auto; }
+.command-rejections ul { margin: 4px 0; padding-left: 22px; }

@@ -30,6 +30,7 @@ export interface AppState {
   snap: UiSnapshot | null;
   lastAlertId: number;
   alertLog: import('../engine/core/state').Alert[];
+  commandRejections: import('../engine/core/state').Alert[];
   selection: Selection;
   panel: PanelId;
   mapMode: MapMode;
@@ -57,6 +58,7 @@ const state: AppState = {
   snap: null,
   lastAlertId: 0,
   alertLog: [],
+  commandRejections: [],
   selection: { prov: null, unitId: null, country: null },
   panel: null,
   mapMode: 'political',
