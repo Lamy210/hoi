@@ -151,6 +151,7 @@ export function createMaplibreRenderer(container: HTMLElement, ds: MapDataSource
     whenReady: () => ready,
     setUnitOverlay: units.set,
     setFrontOverlay: units.setFronts,
+    setAttackTargets: units.setAttackTargets,
     setPortOverlay: ports.set,
     setColors(next: string[], dirty: Set<number>) {
       colors = next;

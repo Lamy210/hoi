@@ -306,6 +306,17 @@ export function GameScreen() {
     if (u) rendererRef.current?.focusProvince(u.loc);
   }, [mapReady, st.selection.unitId]);
 
+  const ownUnits = snap?.units.filter(u => u.owner === snap.playerCountry) ?? [];
+  const chosen = ownUnits.filter(u => selectedIds.includes(u.id));
+  const canControl = chosen.length > 0 && chosen.length <= 256 && chosen.every(u => !u.encircled && !u.inBattle) && st.pendingCommands === 0;
+  const canMove = canControl && chosen.every(u => !u.moving);
+  // The same engine-supplied intersection drives both command validation and the map preview.
+  const attackTargets = chosen.length && canMove ? chosen[0].attackTargets.filter(p => chosen.every(u => u.attackTargets.includes(p))) : [];
+  useEffect(()=>{
+    if(!mapReady)return;
+    rendererRef.current?.setAttackTargets(attackMode ? attackTargets : []);
+  },[mapReady,attackMode,snap,st.selection,st.pendingCommands]);
+
   if (!meta || !snap) {
     return <div className="screen"><div className="muted">{t(lang, 'misc.loading')}</div></div>;
   }
@@ -336,8 +347,6 @@ export function GameScreen() {
 
   const gameMeta = meta;
   const gameSnap = snap;
-  const ownUnits = snap.units.filter(u => u.owner === snap.playerCountry);
-  const chosen = ownUnits.filter(u => selectedIds.includes(u.id));
   const frontCreation=frontCreationCandidates(snap,frontDraftSource,selectedIds);
   const draftHasInvalidBatch=frontDraftSource!=='none'&&
     (!frontCreation.ids.length||frontCreation.ids.length>256);
@@ -351,11 +360,8 @@ export function GameScreen() {
     if (rosterFilter === 'selected') return selectedIds.includes(u.id);
     return true;
   });
-  const canControl = chosen.length > 0 && chosen.length <= 256 && chosen.every(u => !u.encircled && !u.inBattle) && st.pendingCommands === 0;
-  const canMove = canControl && chosen.every(u => !u.moving);
   const canRedirect = canControl && chosen.every(u=>!u.moving || u.segmentProgress===0 || (u.nextProvince>=0 && !player.atWar.includes(snap.controller[u.nextProvince])));
   const hasMoving = chosen.some(u=>u.moving);
-  const attackTargets = chosen.length && canMove ? chosen[0].attackTargets.filter(p => chosen.every(u => u.attackTargets.includes(p))) : [];
   const nameOf = (p: number) => lang === 'ja' ? gameMeta.provNameJa[p] : gameMeta.provNameEn[p];
   function selectUnits(ids: number[], focus = true) {
     const valid = ownUnits.filter(u => ids.includes(u.id));
@@ -843,6 +849,10 @@ export function GameScreen() {
           {lang==='ja'?'ドラッグで師団を囲む · Ctrl/⌘/Shift:追加 · Alt:除外 · 最大256師団 · Esc:終了':
             'Drag around divisions · Ctrl/⌘/Shift: add · Alt: remove · max 256 · Esc: exit'}
         </div>}
+        {attackMode&&<div className="map-marquee-hint attack-preview-hint" role="status" data-testid="attack-preview-hint">
+          {lang==='ja'?`攻撃候補 ${attackTargets.length}州：照準マークの州を選択（Escで取消）`:`${attackTargets.length} attack candidates: choose a marked province (Esc to cancel)`}
+          <br/><small>{lang==='ja'?'選択中の全師団に共通する候補です。命令確定時に再検証されます。':'Candidates are shared by all selected divisions. Orders are revalidated on application.'}</small>
+        </div>}
         {mapError && <div className="status-toast" role="alert">{mapError}</div>}
         {hoverProv !== null && hoverPos && (
           <div
@@ -855,6 +865,7 @@ export function GameScreen() {
             <b>{(lang === 'ja' ? meta.provNameJa[hoverProv] : meta.provNameEn[hoverProv])}</b>
             {' — '}
             {lang === 'ja' ? snap.countries[snap.controller[hoverProv]]?.nameJa : snap.countries[snap.controller[hoverProv]]?.nameEn}
+            {attackMode&&<div>{attackTargets.includes(hoverProv)?(lang==='ja'?'攻撃候補':'Attack candidate'):(lang==='ja'?'選択師団の共通攻撃候補ではありません':'Not a shared attack candidate')}</div>}
           </div>
         )}
         <AlertFeed />
