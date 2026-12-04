@@ -25,11 +25,25 @@ test('通常UIで交戦前後の攻撃可否と戦闘への進行を確認する
   await expect(page.getByTestId('attack-selected')).toBeEnabled();
   await expect(page.getByTestId('unit-marker-KP-07')).toHaveAttribute('data-hostile-count','1');
   await page.getByTestId('attack-selected').click();
+  await expect(page.getByTestId('attack-preview-hint')).toBeVisible();
+  const targets=page.locator('[data-testid^="map-attack-target-"]');
+  expect(await targets.count()).toBeGreaterThan(0);
+  await expect(page.getByTestId('pending-orders')).toHaveCount(0);
+  await page.keyboard.press('Escape');
+  await expect(targets).toHaveCount(0);
+  await expect(page.getByTestId('attack-preview-hint')).toHaveCount(0);
+  await expect(page.getByTestId('attack-selected')).toBeEnabled();
+  await page.getByTestId('attack-selected').click();
   const select = page.getByTestId('move-destination');
   const value = await select.locator('option').evaluateAll(options => (options.find(o => o.textContent?.includes('(KP-07)')) as HTMLOptionElement | undefined)?.value);
   if (!value) throw new Error('Attack target unavailable');
+  await expect(page.getByTestId('map-attack-target-'+value)).toBeAttached();
+  const optionIds=await select.locator('option').evaluateAll(options=>options.map(o=>(o as HTMLOptionElement).value).filter(Boolean).sort());
+  const markerIds=await targets.evaluateAll(nodes=>nodes.map(n=>n.getAttribute('data-testid')!.replace('map-attack-target-','')).sort());
+  expect(markerIds).toEqual(optionIds);
   await select.selectOption(value);
   await page.getByTestId('confirm-attack').click();
+  await expect(targets).toHaveCount(0);
   await expect(row).toHaveAttribute('data-location','KR-41');
   await page.getByTestId('apply-pending').click();
   // Depending on the scenario movement duration, the unit is advancing or has already arrived.

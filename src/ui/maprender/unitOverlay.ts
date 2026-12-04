@@ -14,10 +14,36 @@ export function createUnitOverlay(container: HTMLElement, project: (province: nu
   plans.setAttribute('aria-hidden','true');
   root.appendChild(plans);
   root.appendChild(routes);
+  const targets = document.createElementNS(SVG, 'svg');
+  targets.classList.add('attack-candidates');
+  targets.setAttribute('aria-hidden','true');
+  root.appendChild(targets);
   container.appendChild(root);
   const buttons = new Map<number, HTMLButtonElement>();
   let markers: MapUnitMarker[] = [], paths: number[][] = [];
   let fronts: MapFrontOverlay[] = [];
+  const targetNodes=new Map<number,SVGPathElement>();
+  function refreshTargets(){
+    for(const [province,node] of targetNodes){
+      const [x,y]=project(province);
+      if(!Number.isFinite(x)||!Number.isFinite(y)){node.setAttribute('visibility','hidden');continue;}
+      node.removeAttribute('visibility');
+      node.setAttribute('transform',`translate(${x} ${y})`);
+    }
+  }
+  function setAttackTargets(provinces:number[]){
+    const keep=new Set(provinces);
+    for(const [p,node] of targetNodes)if(!keep.has(p)){node.remove();targetNodes.delete(p);}
+    for(const p of keep){
+      if(targetNodes.has(p))continue;
+      const node=document.createElementNS(SVG,'path');
+      node.setAttribute('d','M -26 -14 V -26 H -14 M 14 -26 H 26 V -14 M 26 14 V 26 H 14 M -14 26 H -26 V 14');
+      node.setAttribute('class','attack-candidate');
+      node.setAttribute('data-testid','map-attack-target-'+p);
+      targets.appendChild(node);targetNodes.set(p,node);
+    }
+    refreshTargets();
+  }
   function refreshFronts() {
     plans.replaceChildren();
     const point=(p:number)=>project(p);
@@ -73,6 +99,7 @@ export function createUnitOverlay(container: HTMLElement, project: (province: nu
   }
   function refresh() {
     refreshFronts();
+    refreshTargets();
     for (const m of markers) {
       const btn = buttons.get(m.province)!;
       const [x, y] = project(m.province);
@@ -121,5 +148,5 @@ export function createUnitOverlay(container: HTMLElement, project: (province: nu
     }
     refresh();
   }
-  return { set, setFronts: (next:MapFrontOverlay[])=>{fronts=next;refreshFronts();}, refresh, dispose: () => root.remove() };
+  return { set, setAttackTargets, setFronts: (next:MapFrontOverlay[])=>{fronts=next;refreshFronts();}, refresh, dispose: () => root.remove() };
 }

@@ -58,6 +58,7 @@ jobs:
       - run: npx openspec validate scenario-pack-integrity --strict
       - run: npx openspec validate playable-map-controls --strict
       - run: npx openspec validate map-command-cancellation --strict
+      - run: npx openspec validate map-attack-target-preview --strict
       - run: npx openspec validate save-session-recovery --strict
       - run: npx openspec validate division-training-production --strict
       - run: npx openspec validate formation-operation-scope-preview --strict
