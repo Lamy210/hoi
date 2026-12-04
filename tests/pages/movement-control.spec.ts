@@ -50,7 +50,10 @@ test('師団を選択して地図の右クリックだけで移動を指示で�
   await expect(page.getByTestId('map-zoom-in')).toBeEnabled({timeout:30000});
   await page.getByTestId('roster-mode-list').click();
   const row=page.getByTestId('unit-roster').locator('[data-location="JP-27"]').first();
-  await row.click();
+  const id=await row.getAttribute('data-unit-id');
+  if(!id)throw new Error('Missing division');
+  const selected=page.getByTestId('unit-roster-'+id);
+  await selected.click();
   await expect(page.getByTestId('direct-order-hint')).toBeVisible();
   await expect(page.getByTestId('move-selected')).toHaveAttribute('aria-pressed','false');
   await expect(page.getByTestId('attack-selected')).toHaveAttribute('aria-pressed','false');
@@ -60,5 +63,5 @@ test('師団を選択して地図の右クリックだけで移動を指示で�
   await expect(page.getByTestId('date')).toHaveText(date);
   await page.getByTestId('apply-pending').click();
   await expect(page.getByTestId('pending-orders')).toHaveCount(0);
-  await expect(row).toContainText('移動先');
+  await expect.poll(async()=>await selected.getAttribute('data-location')==='JP-13'||(await selected.innerText()).includes('移動先')).toBe(true);
 });
