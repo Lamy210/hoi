@@ -9,12 +9,13 @@ const SPEEDS = [0, 1, 2, 4, 8];
 export function useHotkeys(): void {
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
-      const target = e.target as HTMLElement;
-      if (target && (target.tagName === 'INPUT' || target.tagName === 'TEXTAREA' || target.tagName === 'SELECT')) {
-        return;
-      }
+      if(e.defaultPrevented||e.repeat||e.isComposing)return;
+      const target = e.target as Element | null;
+      if (target?.closest('input,textarea,select,[contenteditable]')) return;
       const st = appStore.get();
       if (st.screen !== 'game') return;
+      const quickSave=(e.ctrlKey||e.metaKey)&&e.key.toLowerCase()==='s';
+      if((e.ctrlKey||e.metaKey||e.altKey)&&!quickSave)return;
       if (e.code === 'Space') {
         e.preventDefault();
         appStore.set({ speed: st.speed === 0 ? 1 : 0 });

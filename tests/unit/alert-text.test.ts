@@ -2,7 +2,7 @@ import {describe,expect,it} from 'vitest';
 import {formatAlertText} from '../../src/ui/alertText';
 import type {Alert} from '../../src/engine/core/state';
 
-const rejection=(reason:string)=>({kind:'commandRejected',msgKey:'alert.commandRejected',params:{reason}} as Alert);
+const rejection=(reason:string)=>({id:1,tick:0,priority:3,kind:'commandRejected',msgKey:'alert.commandRejected',params:{reason}} satisfies Alert);
 describe('command rejection text',()=>{
   it('localizes known reason codes in both languages',()=>{
     expect(formatAlertText('ja',rejection('noPath'))).toBe('命令は却下: 到達可能な経路がない');
