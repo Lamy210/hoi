@@ -23,6 +23,12 @@ test('師団の移動先変更から停止・待機を通常UIで指示できる
   await page.getByTestId('confirm-move').click();
   await page.getByTestId('apply-pending').click();
   await expect(page.getByTestId('movement-edit-hint')).toBeVisible();
+  const token=page.getByTestId('moving-unit-'+id);
+  await expect(token).toBeAttached();
+  await expect(token).toHaveAttribute('aria-pressed','true');
+  const pausedFraction=await token.getAttribute('data-motion-fraction');
+  expect(Number(pausedFraction)).toBeGreaterThanOrEqual(0);
+  await expect(token).toHaveAttribute('data-motion-fraction',pausedFraction!);
   await expect(page.getByTestId('unit-segment-progress')).toBeVisible();
   await expect(page.getByTestId('move-selected')).toBeEnabled();
   await choose('JP-13');
