@@ -448,3 +448,6 @@ input, select {
 .attack-candidates { position:absolute; inset:0; width:100%; height:100%; pointer-events:none; }
 .attack-candidate { fill:none; stroke:#ffcf76; stroke-width:3; stroke-linecap:round; filter:drop-shadow(0 0 1px #141923); }
 .attack-preview-hint { border-color:#e4a36b; }
+
+.command-rejections { padding: 6px 10px; background: #412a29; border: 1px solid #ad756c; color: #f6dedb; font-size: 13px; max-height: 150px; overflow-y: auto; }
+.command-rejections ul { margin: 4px 0; padding-left: 22px; }

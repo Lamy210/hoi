@@ -10,6 +10,7 @@ import { useEffect, useState } from 'react';
 import { useApp } from './App';
 import { appStore, fmtNumber } from './store';
 import { t } from './i18n';
+import { formatAlertText } from './alertText';
 import { engineClient } from './engineClient';
 import { saveSlot, loadSlot, listSlots, deleteSlot, MANUAL_SLOTS } from './idb';
 import { exportSaveFile, importSaveFile } from './fileTransfer';
@@ -31,9 +32,7 @@ export function AlertFeed() {
             if (a.province !== undefined) appStore.set({ selection: { prov: a.province, unitId: null, country: null }, mapMode: a.kind === 'supplyCut' ? 'supply' : st.mapMode });
           }}
         >
-          {a.params && (a.params.ja || a.params.en)
-            ? (lang === 'ja' ? a.params.ja : a.params.en) || t(lang, a.msgKey, a.params)
-            : t(lang, a.msgKey, a.params)}
+          {formatAlertText(lang,a)}
         </div>
       ))}
     </div>
@@ -801,11 +800,18 @@ function relValueOf(snap: import('../engine/ui').UiSnapshot, a: number, b: numbe
 
 export function PendingOrders() {
   const st = useApp();
-  if (!st.pendingCommands) return null;
-  return <div className="row pending-orders" data-testid="pending-orders" role="status">
-    <span>{t(st.lang, 'game.pendingOrders', { count: st.pendingCommands })}</span>
-    {st.speed === 0 && <button data-testid="apply-pending" onClick={() => engineClient.step(1, appStore.get().lastAlertId)}>{t(st.lang, 'game.stepDay')}</button>}
-  </div>;
+  if (!st.pendingCommands && !st.commandRejections.length) return null;
+  return <>
+    {st.commandRejections.length>0 && <section className="command-rejections" data-testid="command-rejections" aria-label={st.lang==='ja'?'却下された命令':'Rejected orders'}>
+      <div className="row"><strong>{st.lang==='ja'?'命令を実行できませんでした':'Orders could not be executed'}</strong>
+        <button type="button" data-testid="dismiss-command-rejections" onClick={()=>appStore.set({commandRejections:[]})}>{st.lang==='ja'?'確認済み':'Dismiss'}</button></div>
+      <ul role="alert">{st.commandRejections.map(a=><li key={a.id}>{formatAlertText(st.lang,a)}</li>)}</ul>
+    </section>}
+    {st.pendingCommands>0 && <div className="row pending-orders" data-testid="pending-orders" role="status">
+      <span>{t(st.lang, 'game.pendingOrders', { count: st.pendingCommands })}</span>
+      {st.speed === 0 && <button data-testid="apply-pending" onClick={() => engineClient.step(1, appStore.get().lastAlertId)}>{t(st.lang, 'game.stepDay')}</button>}
+    </div>}
+  </>;
 }
 
 export function RecruitmentPanel() {
