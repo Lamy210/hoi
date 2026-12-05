@@ -17,7 +17,7 @@ import { frontCreationCandidates, type FrontCreationSource } from './frontCreati
 import type {FormationScope} from '../engine/military/formationOverview';
 import { divisionTemplate } from '../engine/military/templates';
 import type { UiUnit } from '../engine/ui';
-import type { MapDataSource, MapRenderer } from './maprender/types';
+import type { MapDataSource, MapRenderer, MapUnitMarker } from './maprender/types';
 import { frontView, type FrontVisibility } from './maprender/frontView';
 import { colorsForMode, diffIndices } from './maprender/types';
 import { createCanvasRenderer } from './maprender/canvasAdapter';
@@ -274,21 +274,27 @@ export function GameScreen() {
     if (!mapReady || !snap || !meta) return;
     const selected = new Set(selectedIds);
     const byProvince = new Map<number, UiUnit[]>();
+    const moving:UiUnit[]=[];
     for (const u of snap.units) {
       if (u.owner !== snap.playerCountry && !snap.countries[snap.playerCountry].atWar.includes(u.owner)) continue;
+      if(u.moving&&!u.inBattle&&!u.encircled&&u.nextProvince>=0&&Number.isFinite(u.segmentDays)&&u.segmentDays>0){moving.push(u);continue;}
       const list = byProvince.get(u.loc) ?? [];
       list.push(u);
       byProvince.set(u.loc, list);
     }
-    rendererRef.current?.setUnitOverlay([...byProvince].map(([province, list]) => ({
+    rendererRef.current?.setUnitOverlay([...byProvince].map<MapUnitMarker>(([province, list]) => ({
       province, provinceId: meta.provIds[province], count: list.filter(u => u.owner === snap.playerCountry).length,
       hostileCount: list.filter(u => u.owner !== snap.playerCountry).length,
       battle: snap.battles.includes(province),
       label: (lang === 'ja' ? meta.provNameJa[province] : meta.provNameEn[province]) + ' — ' + t(lang, 'units.friendly') + ' ' + list.filter(u => u.owner === snap.playerCountry).length + ' / ' + t(lang, 'units.hostile') + ' ' + list.filter(u => u.owner !== snap.playerCountry).length,
       selected: list.some(u => selected.has(u.id)), moving: list.some(u => u.moving),
-    })), snap.units.filter(u => u.owner === snap.playerCountry && selected.has(u.id) && u.moving).map(u => u.route));
+    })).concat(moving.map(u=>({
+      province:u.loc,provinceId:meta.provIds[u.loc],count:u.owner===snap.playerCountry?1:0,hostileCount:u.owner===snap.playerCountry?0:1,
+      battle:false,label:'#'+u.id+' — '+(lang==='ja'?meta.provNameJa[u.loc]:meta.provNameEn[u.loc])+' → '+(lang==='ja'?meta.provNameJa[u.nextProvince]:meta.provNameEn[u.nextProvince]),
+      selected:selected.has(u.id),moving:true,motion:{unitId:u.id,nextProvince:u.nextProvince,progress:u.segmentProgress,days:u.segmentDays},
+    }))), snap.units.filter(u => u.owner === snap.playerCountry && selected.has(u.id) && u.moving).map(u => u.route),{tick:snap.tick,speed:st.speed});
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [mapReady, snap, meta, st.selection, lang]);
+  }, [mapReady, snap, meta, st.selection, lang, st.speed]);
 
   useEffect(()=>{
     if(!mapReady||!snap)return;
@@ -433,14 +439,16 @@ export function GameScreen() {
   }
   function sendAttack(prov: number) {
     if (!canMove || !attackTargets.includes(prov)) {
-      appStore.set({ statusMessage: t(lang, 'units.attackInvalid') });
+      appStore.set({ statusMessage: st.pendingCommands>0?(lang==='ja'?'先の命令の適用を待っています':'Waiting for earlier orders'):!canMove?t(lang,'reason.unitBusy'):t(lang, 'units.attackInvalid') });
       return;
     }
     engineClient.command('attackUnits', { units: chosen.map(u => u.id), target: prov });
     setAttackMode(false); setMoveMode(false); setDestination('');
   }
   function sendMove(prov: number) {
-    if (!canRedirect || !Number.isInteger(prov) || prov < 0 || prov >= gameMeta.provIds.length || chosen.every(u => !u.moving && u.loc === prov)) return;
+    if (!canRedirect) { appStore.set({statusMessage: st.pendingCommands>0?(lang==='ja'?'先の命令の適用を待っています':'Waiting for earlier orders'):t(lang,'reason.unitBusy')});return; }
+    if (!Number.isInteger(prov) || prov < 0 || prov >= gameMeta.provIds.length) {appStore.set({statusMessage:t(lang,'reason.badProvince')});return;}
+    if(chosen.every(u=>!u.moving&&u.loc===prov)){appStore.set({statusMessage:t(lang,'reason.alreadyAtTarget')});return;}
     if (player.atWar.includes(gameSnap.controller[prov])) { appStore.set({ statusMessage: t(lang, 'reason.useAttack') }); return; }
     engineClient.command(hasMoving?'redirectUnits':'travelUnits', { units: chosen.map(u => u.id), target: prov });
     setMoveMode(false);
@@ -455,9 +463,10 @@ export function GameScreen() {
     if(marqueeMode||frontDraft||frontTargetId!==null){e.preventDefault();return;}
     if (!chosen.length) return;
     e.preventDefault();
-    const { prov } = provinceFromEvent(e);
+    const movingMarker=(e.target as Element).closest('[data-moving-unit-id]');
+    const prov=movingMarker?rendererRef.current?.pickAt(e.clientX,e.clientY)??null:provinceFromEvent(e).prov;
     if (prov !== null) {
-      if (attackMode || player.atWar.includes(gameSnap.controller[prov])) sendAttack(prov);
+      if (player.atWar.includes(gameSnap.controller[prov])) sendAttack(prov);
       else sendMove(prov);
     }
   }
@@ -479,6 +488,7 @@ export function GameScreen() {
   }
 
   function handleMapClick(e: React.MouseEvent): void {
+    const movingMarker=(e.target as Element).closest<HTMLElement>('[data-moving-unit-id]');
     const { prov, marker } = provinceFromEvent(e);
     if (prov === null) return;
     if(frontTargetId!==null){
@@ -491,10 +501,13 @@ export function GameScreen() {
       updateOffensiveTargets([prov],e.altKey?'remove':e.ctrlKey||e.metaKey||e.shiftKey?'add':'replace');
       return;
     }
-    if (attackMode) { sendAttack(prov); return; }
-    if (moveMode) { sendMove(prov); return; }
+    if (attackMode||moveMode) {
+      const target=movingMarker?rendererRef.current?.pickAt(e.clientX,e.clientY)??null:prov;
+      if(target!==null){if(attackMode)sendAttack(target);else sendMove(target);}
+      return;
+    }
     if (marker) {
-      const ids = ownUnits.filter(u => u.loc === prov).map(u => u.id);
+      const ids = movingMarker?ownUnits.filter(u=>u.id===Number(movingMarker.dataset.movingUnitId)).map(u=>u.id):ownUnits.filter(u => u.loc === prov && !(u.moving&&!u.inBattle&&!u.encircled&&u.nextProvince>=0&&Number.isFinite(u.segmentDays)&&u.segmentDays>0)).map(u => u.id);
       if (!ids.length) { appStore.set({ selection: { prov, unitId: null, country: null }, trace: null }); return; }
       const mode:SelectionMergeMode=e.altKey?'remove':e.ctrlKey||e.metaKey?'toggle':e.shiftKey?'add':'replace';
       const next=mergeDivisionSelection(selectedIds,ids,ownUnits.map(u=>u.id),mode);
@@ -880,6 +893,7 @@ export function GameScreen() {
           {lang==='ja'?'ドラッグで師団を囲む · Ctrl/⌘/Shift:追加 · Alt:除外 · 最大256師団 · Esc:終了':
             'Drag around divisions · Ctrl/⌘/Shift: add · Alt: remove · max 256 · Esc: exit'}
         </div>}
+        {chosen.length>0&&!attackMode&&!moveMode&&!marqueeMode&&!frontDraft&&frontTargetId===null&&<div className="direct-order-hint" role="status" data-testid="direct-order-hint">{lang==='ja'?`${chosen.length}師団選択中 · 右クリックで移動／攻撃 · Escで選択解除`:`${chosen.length} selected · Right-click to move / attack · Esc to deselect`}{st.pendingCommands>0&&(lang==='ja'?' · 命令適用待ち':' · Orders pending')}</div>}
         {attackMode&&<div className="map-marquee-hint attack-preview-hint" role="status" data-testid="attack-preview-hint">
           {lang==='ja'?`攻撃候補 ${attackTargets.length}州：照準マークの州を選択（Escで取消）`:`${attackTargets.length} attack candidates: choose a marked province (Esc to cancel)`}
           <br/><small>{lang==='ja'?'選択中の全師団に共通する候補です。命令確定時に再検証されます。':'Candidates are shared by all selected divisions. Orders are revalidated on application.'}</small>

@@ -8,6 +8,8 @@ export interface MapUnitMarker {
   label: string;
   selected: boolean;
   moving: boolean;
+  /** Stable identity and committed segment for an individually moving division. */
+  motion?: {unitId:number;nextProvince:number;progress:number;days:number};
 }
 
 export interface MapFrontOverlay {
@@ -37,7 +39,7 @@ export interface MapRenderer {
   setFrontOverlay(fronts: MapFrontOverlay[]): void;
   /** Read-only candidate anchors supplied by the engine snapshot, not a command. */
   setAttackTargets(provinces: number[]): void;
-  setUnitOverlay(markers: MapUnitMarker[], routes: number[][]): void;
+  setUnitOverlay(markers: MapUnitMarker[], routes: number[][], clock?: {tick:number;speed:number}): void;
   /** 準備完了まで待機（初回描画可能になったらresolve） */
   whenReady(): Promise<void>;
   /** プロヴィンス配色を差分更新（dirtyのみ。spec: 差分再描画） */

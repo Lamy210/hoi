@@ -1,4 +1,5 @@
 import type { MapFrontOverlay, MapUnitMarker } from './types';
+import { displaySegmentFraction } from './unitMotion';
 
 const SVG = 'http://www.w3.org/2000/svg';
 
@@ -19,7 +20,25 @@ export function createUnitOverlay(container: HTMLElement, project: (province: nu
   targets.setAttribute('aria-hidden','true');
   root.appendChild(targets);
   container.appendChild(root);
-  const buttons = new Map<number, HTMLButtonElement>();
+  const buttons = new Map<string, HTMLButtonElement>();
+  const keyOf=(m:MapUnitMarker)=>m.motion?'u:'+m.motion.unitId:'p:'+m.province;
+  let clock={tick:-1,speed:0}, clockAt=performance.now(),frame=0;
+  function refreshMarkers(now=performance.now()){
+    for(const m of markers){
+      const btn=buttons.get(keyOf(m))!;
+      let [x,y]=project(m.province);
+      if(m.motion){
+        const [nx,ny]=project(m.motion.nextProvince);
+        const fraction=displaySegmentFraction(m.motion.progress,m.motion.days,clock.speed,now-clockAt);
+        if(Number.isFinite(nx)&&Number.isFinite(ny)){x+=(nx-x)*fraction;y+=(ny-y)*fraction;}
+        btn.dataset.motionFraction=String(fraction);
+      }
+      btn.style.left=x+'px';btn.style.top=y+'px';
+      btn.hidden=!Number.isFinite(x)||!Number.isFinite(y)||x<0||y<0||x>container.clientWidth||y>container.clientHeight;
+    }
+  }
+  function animate(now:number){frame=0;refreshMarkers(now);if(clock.speed>0&&markers.some(m=>m.motion))frame=requestAnimationFrame(animate);}
+  function schedule(){if(frame)cancelAnimationFrame(frame);frame=0;if(clock.speed>0&&markers.some(m=>m.motion))frame=requestAnimationFrame(animate);}
   let markers: MapUnitMarker[] = [], paths: number[][] = [];
   let fronts: MapFrontOverlay[] = [];
   const targetNodes=new Map<number,SVGPathElement>();
@@ -100,14 +119,7 @@ export function createUnitOverlay(container: HTMLElement, project: (province: nu
   function refresh() {
     refreshFronts();
     refreshTargets();
-    for (const m of markers) {
-      const btn = buttons.get(m.province)!;
-      const [x, y] = project(m.province);
-      btn.style.left = x + 'px';
-      btn.style.top = y + 'px';
-      btn.hidden = !Number.isFinite(x) || !Number.isFinite(y) || x < 0 || y < 0 ||
-        x > container.clientWidth || y > container.clientHeight;
-    }
+    refreshMarkers();
     routes.replaceChildren();
     for (const path of paths) {
       if (path.length < 2) continue;
@@ -124,20 +136,24 @@ export function createUnitOverlay(container: HTMLElement, project: (province: nu
       routes.appendChild(end);
     }
   }
-  function set(next: MapUnitMarker[], nextPaths: number[][]) {
-    markers = next; paths = nextPaths;
-    const keep = new Set(next.map(m => m.province));
+  function set(next: MapUnitMarker[], nextPaths: number[][], nextClock={tick:-1,speed:0}) {
+    if(clock.tick!==nextClock.tick||clock.speed!==nextClock.speed)clockAt=performance.now();
+    clock=nextClock;markers = next; paths = nextPaths;
+    const keep = new Set(next.map(keyOf));
     for (const [p, button] of buttons) if (!keep.has(p)) { button.remove(); buttons.delete(p); }
     for (const m of next) {
-      let button = buttons.get(m.province);
+      const key=keyOf(m);
+      let button = buttons.get(key);
       if (!button) {
         button = document.createElement('button');
         button.type = 'button';
         button.dataset.unitProvince = String(m.province);
-        button.dataset.testid = 'unit-marker-' + m.provinceId;
+        button.dataset.testid = m.motion?'moving-unit-'+m.motion.unitId:'unit-marker-'+m.provinceId;
+        if(m.motion)button.dataset.movingUnitId=String(m.motion.unitId);
         root.appendChild(button);
-        buttons.set(m.province, button);
+        buttons.set(key, button);
       }
+      button.dataset.unitProvince=String(m.province);
       button.className = 'unit-marker' + (m.selected ? ' selected' : '') + (m.hostileCount && !m.count ? ' hostile' : '') + (m.battle ? ' battling' : '');
       button.textContent = (m.battle ? '⚔ ' : m.moving ? '➜ ' : '▣ ') + (m.count ? String(m.count) : '') + (m.hostileCount ? (m.count ? ' / ' : '') + '敵/E' + m.hostileCount : '');
       button.dataset.hostileCount = String(m.hostileCount);
@@ -146,7 +162,7 @@ export function createUnitOverlay(container: HTMLElement, project: (province: nu
       button.setAttribute('aria-label', m.label);
       button.setAttribute('aria-pressed', String(m.selected));
     }
-    refresh();
+    refresh();schedule();
   }
-  return { set, setAttackTargets, setFronts: (next:MapFrontOverlay[])=>{fronts=next;refreshFronts();}, refresh, dispose: () => root.remove() };
+  return { set, setAttackTargets, setFronts: (next:MapFrontOverlay[])=>{fronts=next;refreshFronts();}, refresh, dispose: () => {if(frame)cancelAnimationFrame(frame);frame=0;root.remove();} };
 }
