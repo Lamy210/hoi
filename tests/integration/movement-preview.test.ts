@@ -4,7 +4,7 @@ import {previewMovement,estimateMovementDays,activeMovementEstimate} from '../..
 import {applyCommands} from '../../src/engine/core/command';
 import {tickMovement,segmentDays} from '../../src/engine/systems/movement';
 describe('read-only movement ETA',()=>{
-  it('matches actual command route and frozen daily movement rounding',async()=>{
+  it('matches actual command route and frozen continuous peaceful travel',async()=>{
     const e=await createTestEngine(),w=e.world;
     const unit=w.units.find(u=>u.owner===w.playerCountry&&u.loc===w.prov.id.indexOf('JP-27'))!;
     const target=w.prov.id.indexOf('JP-04');
@@ -41,7 +41,7 @@ describe('read-only movement ETA',()=>{
     expect(previewMovement(w,[foreign.id,foreign.id],target).reason).toBe('badParams');
     expect(e.serialize()).toEqual(before);
   });
-  it('rounds remaining edges separately',async()=>{
+  it('conserves fractional time over consecutive peaceful edges',async()=>{
     const e=await createTestEngine(),w=e.world;
     const unit=w.units.find(u=>u.owner===w.playerCountry&&u.loc===w.prov.id.indexOf('JP-27'))!;
     const p=previewMovement(w,[unit.id],w.prov.id.indexOf('JP-04'));
@@ -49,7 +49,7 @@ describe('read-only movement ETA',()=>{
     const route=p.units[0].route;
     expect(route.length).toBeGreaterThan(1);
     const days=estimateMovementDays(w,unit,{path:route,segIdx:0,segProgress:0.5,segDays:1.6});
-    const rest=route.slice(1,-1).reduce((n,from,i)=>n+Math.max(1,Math.ceil(segmentDays(w,from,route[i+2],unit))),0);
-    expect(days).toBe(2+rest);
+    const rest=route.slice(1,-1).reduce((n,from,i)=>n+segmentDays(w,from,route[i+2],unit),0);
+    expect(days).toBe(Math.max(1,Math.ceil(1.1+rest-1e-10)));
   });
 });
