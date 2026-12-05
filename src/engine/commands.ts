@@ -7,7 +7,7 @@ import { allocateAiSequence } from './core/sequence';
 import { issuerCountry, registerCommand } from './core/command';
 import { addAlert, atWar, type Cmd, type TreatyType, type WorldState } from './core/state';
 import { getEdge } from './map/adjacency';
-import { findPath, segmentDays, planMovementEdit } from './systems/movement';
+import { findPath, segmentDays, planMovementEdit,planTravelWaypoint } from './systems/movement';
 import { applyRelationDelta, endWar, startWar, warScoreFor } from './military/war';
 import { UNIT_MAX_ART_EQUIPMENT, UNIT_MAX_INF_EQUIPMENT, UNIT_MAX_MANPOWER } from './scenario/unitCosts';
 import { autoAssignCommander, releaseCommander } from './military/commanders';
@@ -1065,6 +1065,26 @@ export function registerAllCommands(): void {
         Object.assign(u,planMovementEdit(w,u,target)!);
         if(issuer==='player')u.manualHold=true;
       }
+    },
+  });
+
+  registerCommand('appendTravelWaypoint', {
+    validate(w,p,issuer){
+      const country=actorCountry(w,issuer),ids=p.units,target=p.target as number;
+      if(issuer!=='player'||country===null||!w.countries.alive[country])return 'badIssuer';
+      if(!Array.isArray(ids)||!ids.length||ids.length>256||!ids.every(Number.isSafeInteger)||new Set(ids).size!==ids.length)return 'badParams';
+      if(!Number.isInteger(target)||target<0||target>=w.prov.count)return 'badTarget';
+      if(atWar(w,country,w.prov.controller[target]))return 'useAttack';
+      for(const id of ids){
+        const u=w.units.find(x=>x.id===id&&!x.destroyed);
+        if(!u||u.owner!==country)return 'notYourUnit';
+        if(u.encircled||w.runtime.activeBattles.has(u.loc))return 'unitBusy';
+        if(!planTravelWaypoint(w,u,target))return 'noPath';
+      }
+      return null;
+    },
+    apply(w,p){
+      for(const id of p.units as number[]){const u=w.units.find(x=>x.id===id)!;Object.assign(u,planTravelWaypoint(w,u,p.target as number)!);u.manualHold=true;}
     },
   });
 

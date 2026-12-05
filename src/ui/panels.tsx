@@ -809,7 +809,7 @@ export function PendingOrders() {
     </section>}
     {st.pendingCommands>0 && <div className="row pending-orders" data-testid="pending-orders" role="status">
       <span>{t(st.lang, 'game.pendingOrders', { count: st.pendingCommands })}</span>
-      {st.speed === 0 && <button data-testid="apply-pending" onClick={() => engineClient.step(1, appStore.get().lastAlertId)}>{t(st.lang, 'game.stepDay')}</button>}
+      {st.speed === 0 && <><button data-testid="apply-tactical-orders" onClick={()=>engineClient.applyTacticalOrders()}>{t(st.lang,'game.applyTacticalOrders')}</button><button data-testid="apply-pending" onClick={() => engineClient.step(1, appStore.get().lastAlertId)}>{t(st.lang, 'game.stepDay')}</button></>}
     </div>}
   </>;
 }

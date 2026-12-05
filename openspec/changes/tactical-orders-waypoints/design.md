@@ -1,0 +1,3 @@
+# Design
+
+Explicit command-only transaction limited to player tactical allowlist; mixed queues are left intact. The entire world checkpoint protects apply failures, existing validations and watermarks remain authoritative. Worker uses same step acknowledgement barrier with completedTicks=0. No day advance, no economic or AI scheduler. New ruleset version rejects old saves according to existing policy. New waypoint command appends a peaceful suffix from current final destination, keeps current segment progress, bounded route length. No hostile waypoint or automatic attack chain. H uses haltUnits. Explicit commit remains separate from right-click; automatic commit and waypoint preview are follow-ups. No hourly clock or combat cadence changes.
