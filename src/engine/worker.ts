@@ -3,6 +3,7 @@
 import { createEngine, type Engine, type TraceRequest } from './engine';
 import { civilFromDays } from './clock/date';
 import { runTickBatch } from './core/tickBatch';
+import {commitTacticalOrders} from './core/tacticalOrders';
 import { previewTemplate } from './military/templateStats';
 import {previewMovement} from './military/movementPreview';
 import {diagnoseGarrisonRoutes} from './military/garrisonRouteDiagnostics';
@@ -50,6 +51,13 @@ self.onmessage = async (ev: MessageEvent) => {
         if (!engine) return;
         if (!Number.isSafeInteger(playerSeq)) throw new Error('player sequence exhausted');
         engine.queuePlayerCommand(playerSeq++, msg.cmdType, msg.p);
+        break;
+      }
+      case 'applyTacticalOrders': {
+        if(!engine)throw new Error('Engine not initialized');
+        let appliedPlayerCommands=0,error:string|undefined;
+        try{appliedPlayerCommands=commitTacticalOrders(engine.world);}catch(err){error=String(err);}
+        post({type:'snapshot',snap:engine.getUiSnapshot(msg.sinceAlertId??0),stepComplete:true,completedTicks:0,appliedPlayerCommands,error});
         break;
       }
       case 'step': {
@@ -128,7 +136,7 @@ self.onmessage = async (ev: MessageEvent) => {
         reply({ type: 'error', message: 'unknown message type: ' + msg.type });
     }
   } catch (err: any) {
-    reply({ type: 'error', message: String(err?.message ?? err), violations: err?.violations ?? undefined, stepFatal: msg.type === 'step' });
+    reply({ type: 'error', message: String(err?.message ?? err), violations: err?.violations ?? undefined, stepFatal: msg.type === 'step' || msg.type === 'applyTacticalOrders' });
   }
 };
 

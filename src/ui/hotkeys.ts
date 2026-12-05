@@ -2,6 +2,7 @@
 // Ctrl+S=クイックセーブ、Esc=パネルを閉じる、F=州検索、?=ショートカット一覧
 import { useEffect } from 'react';
 import { appStore } from './store';
+import {engineClient} from './engineClient';
 
 const MODES = ['political', 'terrain', 'supply'] as const;
 const SPEEDS = [0, 1, 2, 4, 8];
@@ -22,6 +23,13 @@ export function useHotkeys(): void {
       } else if (e.key >= '1' && e.key <= '5') {
         const idx = Number(e.key) - 1;
         appStore.set({ speed: SPEEDS[idx] });
+      } else if (e.key.toLowerCase()==='h'&&!st.panel&&st.snap&&!st.pendingCommands){
+        const ids=st.selection.unitIds??(st.selection.unitId===null?[]:[st.selection.unitId]);
+        const chosen=st.snap.units.filter(u=>ids.includes(u.id)&&u.owner===st.snap!.playerCountry);
+        if(chosen.length&&chosen.length<=256&&chosen.every(u=>!u.encircled&&!u.inBattle)){
+          e.preventDefault();engineClient.command('haltUnits',{units:chosen.map(u=>u.id)});
+          if(st.speed===0)engineClient.applyTacticalOrders();
+        }
       } else if (e.key === 'm' || e.key === 'M') {
         const cur = MODES.indexOf(st.mapMode);
         appStore.set({ mapMode: MODES[(cur + 1) % MODES.length] });
