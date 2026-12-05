@@ -74,3 +74,4 @@ jobs:
       - run: npx openspec validate localized-command-rejection --strict
       - run: npx openspec validate movement-eta-preview --strict
       - run: npx openspec validate active-movement-eta-route-preview --strict
+      - run: npx openspec validate direct-map-selection-workspace --strict

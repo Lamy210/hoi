@@ -1,5 +1,5 @@
 import {describe,expect,it} from 'vitest';
-import {divisionsInRectangle,mergeDivisionSelection} from '../../src/ui/mapSelection';
+import {divisionsInRectangle,mergeDivisionSelection,displayedDivisionsInRectangle} from '../../src/ui/mapSelection';
 
 describe('地図のドラッグ範囲選択',()=>{
   const units=[{id:13,loc:2},{id:4,loc:1},{id:7,loc:2},{id:99,loc:9}];
@@ -11,6 +11,9 @@ describe('地図のドラッグ範囲選択',()=>{
     expect(forward).toEqual([4,7,13]);
     expect(reverse).toEqual(forward);
     expect(units).toEqual([{id:13,loc:2},{id:4,loc:1},{id:7,loc:2},{id:99,loc:9}]);
+  });
+  it('移動中の表示位置を選択し、州中心には依存しない',()=>{
+    expect(displayedDivisionsInRectangle([{id:4,x:40,y:40},{id:7,x:70,y:80},{id:4,x:40,y:40},{id:8,x:NaN,y:40}],{x1:35,y1:35,x2:45,y2:45})).toEqual([4]);
   });
   it('境界を含み、投影に失敗した州やNaNを除外する',()=>{
     expect(divisionsInRectangle(units,project,{x1:20,y1:40,x2:20,y2:40})).toEqual([4]);
