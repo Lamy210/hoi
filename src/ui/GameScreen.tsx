@@ -3,7 +3,8 @@ import { useEffect, useRef, useState } from 'react';
 import type { PointerEvent as ReactPointerEvent, MouseEvent as ReactMouseEvent } from 'react';
 import { useApp } from './App';
 import { appStore } from './store';
-import { t } from './i18n';
+import { t,catalogs } from './i18n';
+import type {MovementPreview} from '../engine/military/movementPreview';
 import { engineClient, loadGeometry, loadDecoration } from './engineClient';
 import { startPacer, stopPacer } from './pacer';
 import { ArmyManagement, DivisionResources } from './ArmyManagement';
@@ -43,6 +44,8 @@ export function GameScreen() {
   const terrainArrRef = useRef<number[]>([]);
   const prevArrRef = useRef<{ owner: number[]; controller: number[] } | null>(null);
   const [hoverProv, setHoverProv] = useState<number | null>(null);
+  const [travelPreview,setTravelPreview]=useState<{key:string;result:MovementPreview|null}|null>(null);
+  const previewBusy=useRef(false);
   const [hoverPos, setHoverPos] = useState<{ x: number; y: number } | null>(null);
   const [mapError, setMapError] = useState<string | null>(null);
   const [mapReady, setMapReady] = useState(false);
@@ -316,6 +319,34 @@ export function GameScreen() {
     if(!mapReady)return;
     rendererRef.current?.setAttackTargets(attackMode ? attackTargets : []);
   },[mapReady,attackMode,snap,st.selection,st.pendingCommands]);
+
+  const previewTarget=destination!==''?Number(destination):hoverProv;
+  const previewIds=chosen.map(u=>u.id).join(',');
+  const previewTick=snap?(st.speed===0?snap.tick:Math.floor(snap.tick/4)):0;
+  const previewKey=previewIds+'|'+previewTarget+'|'+previewTick+'|'+st.speed;
+  const previewEnabled=mapReady&&!!snap&&!!previewIds&&previewTarget!==null&&!st.panel&&!st.pendingCommands&&!marqueeMode&&!frontDraft&&frontTargetId===null;
+  useEffect(()=>{
+    if(!previewEnabled||previewTarget===null){setTravelPreview(null);return;}
+    let cancelled=false;let retry:ReturnType<typeof setTimeout>;
+    const request=()=>{
+      if(cancelled)return;
+      if(previewBusy.current){retry=setTimeout(request,150);return;}
+      previewBusy.current=true;
+      void engineClient.previewMovement(previewIds.split(',').map(Number),previewTarget).then(result=>{
+        if(!cancelled)setTravelPreview({key:previewKey,result});
+      }).catch(()=>{if(!cancelled)setTravelPreview({key:previewKey,result:null});}).finally(()=>{previewBusy.current=false;});
+    };
+    retry=setTimeout(request,120);
+    return()=>{cancelled=true;clearTimeout(retry);};
+  },[meta,previewKey,previewEnabled]);
+  const shownPreview=previewEnabled&&travelPreview?.key===previewKey?travelPreview.result:null;
+  function previewText(result:MovementPreview):string{
+    if(result.reason){const key='reason.'+result.reason;return Object.prototype.hasOwnProperty.call(catalogs[lang],key)?t(lang,key):t(lang,'reason.unknown')+' ('+result.reason+')';}
+    const days=result.units.map(u=>u.days),min=Math.min(...days),max=Math.max(...days);
+    const range=min===max?String(min):min+'–'+max;
+    const latest=result.units.reduce((a,b)=>a.days>=b.days?a:b);
+    return lang==='ja'?`${result.kind==='attackUnits'?'敵州への到達':'移動'}予定：約${range}日 · 全師団 ${latest.arrivalDate}`:`${result.kind==='attackUnits'?'Hostile province arrival':'Travel'}: ~${range} days · all by ${latest.arrivalDate}`;
+  }
 
   if (!meta || !snap) {
     return <div className="screen"><div className="muted">{t(lang, 'misc.loading')}</div></div>;
@@ -865,6 +896,7 @@ export function GameScreen() {
             <b>{(lang === 'ja' ? meta.provNameJa[hoverProv] : meta.provNameEn[hoverProv])}</b>
             {' — '}
             {lang === 'ja' ? snap.countries[snap.controller[hoverProv]]?.nameJa : snap.countries[snap.controller[hoverProv]]?.nameEn}
+            {destination===''&&shownPreview&&shownPreview.target===hoverProv&&<div data-testid="hover-movement-preview">{previewText(shownPreview)}<br/><small>{lang==='ja'?'現在条件による予測。戦闘・占領・通行権の変化は未反映。':'Current-conditions estimate; combat, occupation and access may change it.'}</small></div>}
             {attackMode&&<div>{attackTargets.includes(hoverProv)?(lang==='ja'?'攻撃候補':'Attack candidate'):(lang==='ja'?'選択師団の共通攻撃候補ではありません':'Not a shared attack candidate')}</div>}
           </div>
         )}
@@ -960,6 +992,7 @@ export function GameScreen() {
                 </select>
                 {attackMode ? <button className="danger" data-testid="confirm-attack" disabled={!canMove || destination === '' || !attackTargets.includes(Number(destination))} onClick={() => sendAttack(Number(destination))}>{t(lang, 'units.attack')}</button> : <button data-testid="confirm-move" disabled={!canRedirect || destination === '' || chosen.every(u => !u.moving && u.loc === Number(destination))} onClick={() => sendMove(Number(destination))}>{hasMoving?(lang==='ja'?'移動先変更':'Redirect'):t(lang,'units.move')}</button>}
               </div>}
+              {destination!==''&&shownPreview&&<div className="muted" role="status" data-testid="destination-movement-preview">{previewText(shownPreview)}<br/><small>{lang==='ja'?'現時点の経路・補給・天候に基づく概算。':'Estimate using current route, supply and weather.'}</small>{!shownPreview.reason&&shownPreview.units.slice(0,3).map(u=><div key={u.unitId}>#{u.unitId}: {u.route.slice(0,8).map(nameOf).join(' → ')}{u.route.length>8?' …':''}</div>)}</div>}
             </>}
           </section>
           <ContextPanel />
