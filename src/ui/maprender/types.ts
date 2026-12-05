@@ -39,6 +39,8 @@ export interface MapRenderer {
   setFrontOverlay(fronts: MapFrontOverlay[]): void;
   /** Read-only candidate anchors supplied by the engine snapshot, not a command. */
   setAttackTargets(provinces: number[]): void;
+  /** Read-only, uncommitted route projection. */
+  setPreviewRoutes(routes:number[][]):void;
   setUnitOverlay(markers: MapUnitMarker[], routes: number[][], clock?: {tick:number;speed:number}): void;
   /** 準備完了まで待機（初回描画可能になったらresolve） */
   whenReady(): Promise<void>;

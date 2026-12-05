@@ -454,3 +454,7 @@ input, select {
 
 .command-rejections { padding: 6px 10px; background: #412a29; border: 1px solid #ad756c; color: #f6dedb; font-size: 13px; max-height: 150px; overflow-y: auto; }
 .command-rejections ul { margin: 4px 0; padding-left: 22px; }
+
+.movement-preview-routes {position:absolute;inset:0;width:100%;height:100%;pointer-events:none;}
+.movement-preview-route {stroke:#ffcf76;stroke-width:3;stroke-dasharray:5 6;fill:none;stroke-linecap:round;filter:drop-shadow(0 0 1px #141923);}
+.movement-preview-end {stroke:#ffcf76;stroke-width:2;fill:none;}
