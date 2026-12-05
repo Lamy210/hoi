@@ -20,6 +20,14 @@ export function estimateMovementDays(w:WorldState,u:Unit,plan:MovementEdit):numb
   }
   return total;
 }
+/** Estimate the remaining committed route without modifying state or promising combat success. */
+export function activeMovementEstimate(w:WorldState,u:Unit):{days:number;arrivalDate:string}|null{
+  if(u.destroyed||u.encircled||!u.path.length||u.segIdx<0||u.segIdx>=u.path.length-1||
+     w.runtime.activeBattles.has(u.loc))return null;
+  const days=estimateMovementDays(w,u,u);
+  return days===null?null:{days,arrivalDate:formatDate(w.epochDays+w.tick+days)};
+}
+
 export function previewMovement(w:WorldState,ids:unknown,target:number):MovementPreview{
   const result:MovementPreview={tick:w.tick,target,kind:'travelUnits',reason:null,units:[]};
   if(!Array.isArray(ids)||!ids.length||ids.length>256||!ids.every(Number.isSafeInteger)||new Set(ids).size!==ids.length)

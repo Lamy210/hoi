@@ -4,6 +4,7 @@ import { dailyEquipmentOutput, forecastProductionLines, type ProductionLineEstim
 import type { TrainingOrder, DivisionTemplateId } from './military/templates';
 import type { WorldState } from './core/state';
 import { formatDate, civilFromDays } from './clock/date';
+import {activeMovementEstimate} from './military/movementPreview';
 import { activeWarBetween, atWar, effectiveSupply } from './core/state';
 import { refreshWeather, seasonOfMonth } from './systems/weather';
 import { computeScores } from './systems/score';
@@ -134,6 +135,7 @@ export interface UiUnit {
   segmentDays: number;
   target: number; // 移動先（移動中のみ有効）
   route: number[]; // 現在州から残りの実経路
+  movementEta?: {days:number;arrivalDate:string}|null; // 現条件での残り経路の予測（自国のみ）
   attackTargets: number[]; // 現状態で選択できる敵対隣接州（予告、適用時は再検証）
   org: number;
   strength: number; // manpower/maxManpower
@@ -357,6 +359,7 @@ export function buildUiSnapshot(w: WorldState, sinceAlertId: number): UiSnapshot
       segmentDays: u.segDays,
       target: u.path.length > 0 ? u.path[u.path.length - 1] : -1,
       route: u.path.length > 0 ? [u.loc, ...u.path.slice(u.segIdx + 1)] : [],
+      movementEta: u.owner===w.playerCountry&&u.path.length?activeMovementEstimate(w,u):null,
       attackTargets: u.path.length || u.encircled || w.runtime.activeBattles.has(u.loc) ||
         u.org <= 0 || w.prov.controller[u.loc] !== u.owner ? [] :
         w.adj.targets.slice(w.adj.offsets[u.loc], w.adj.offsets[u.loc + 1]).filter((p, i) =>

@@ -1,6 +1,6 @@
 import {describe,expect,it} from 'vitest';
 import {createTestEngine} from '../helpers';
-import {previewMovement,estimateMovementDays} from '../../src/engine/military/movementPreview';
+import {previewMovement,estimateMovementDays,activeMovementEstimate} from '../../src/engine/military/movementPreview';
 import {applyCommands} from '../../src/engine/core/command';
 import {tickMovement,segmentDays} from '../../src/engine/systems/movement';
 describe('read-only movement ETA',()=>{
@@ -17,6 +17,20 @@ describe('read-only movement ETA',()=>{
     let days=0;
     while(unit.path.length&&days<p.units[0].days+1){tickMovement(w);days++;}
     expect(unit.loc).toBe(target);expect(days).toBe(p.units[0].days);
+  });
+  it('projects remaining committed ETA and withholds it for encircled divisions',async()=>{
+    const e=await createTestEngine(),w=e.world;
+    const u=w.units.find(u=>u.owner===w.playerCountry&&u.loc===w.prov.id.indexOf('JP-27'))!;
+    const target=w.prov.id.indexOf('JP-04');
+    const p=previewMovement(w,[u.id],target);
+    expect(p.reason).toBeNull();
+    expect(applyCommands(w,[{issuer:'player',seq:1,type:p.kind,p:{units:[u.id],target}}])[0].ok).toBe(true);
+    expect(activeMovementEstimate(w,u)?.days).toBe(p.units[0].days);
+    expect(e.getUiSnapshot(0).units.find(x=>x.id===u.id)?.movementEta?.days).toBe(p.units[0].days);
+    tickMovement(w);
+    expect(activeMovementEstimate(w,u)?.days).toBe(p.units[0].days-1);
+    u.encircled=true;
+    expect(activeMovementEstimate(w,u)).toBeNull();
   });
   it('rejects foreign and duplicate selections without mutation',async()=>{
     const e=await createTestEngine(),w=e.world;
