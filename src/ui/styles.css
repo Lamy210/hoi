@@ -451,3 +451,6 @@ input, select {
 
 .direct-order-hint {position:absolute;top:52px;left:12px;z-index:18;pointer-events:none;background:rgba(20,26,36,.92);border:1px solid #7790aa;color:#dceafa;padding:6px 9px;border-radius:4px;font-size:12px;max-width:75%;}
 @media(max-width:700px){.direct-order-hint{top:90px;left:8px;}}
+
+.command-rejections { padding: 6px 10px; background: #412a29; border: 1px solid #ad756c; color: #f6dedb; font-size: 13px; max-height: 150px; overflow-y: auto; }
+.command-rejections ul { margin: 4px 0; padding-left: 22px; }

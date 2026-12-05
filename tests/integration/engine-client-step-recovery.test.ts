@@ -27,6 +27,23 @@ vi.mock('../../src/engine/worker?worker&inline',()=>({default:fake.FakeWorker}))
 
 const opts={seed:20261130,playerCountryId:'JPN',difficulty:1 as const};
 describe('EngineClient step acknowledgement',()=>{
+  it('keeps new rejection notices across read-only snapshots without duplicates',async()=>{
+    const pack=await loadTestPack(),engine=createEngine(pack,opts),client=new EngineClient();
+    try{
+      await client.startGame(pack,opts);
+      const worker=fake.FakeWorker.latest,snap=engine.getUiSnapshot(0);
+      const id=snap.lastAlertId+1;
+      const rejected={...snap,alerts:[{id,kind:'commandRejected',msgKey:'alert.commandRejected',priority:3,params:{reason:'noPath'}}],lastAlertId:id};
+      worker.emit({type:'snapshot',snap:rejected,stepComplete:true,appliedPlayerCommands:1});
+      expect(appStore.get().commandRejections).toHaveLength(1);
+      worker.emit({type:'snapshot',snap:rejected,appliedPlayerCommands:0});
+      worker.emit({type:'snapshot',snap:{...rejected,alerts:[]},appliedPlayerCommands:0});
+      expect(appStore.get().commandRejections).toHaveLength(1);
+      appStore.set({commandRejections:[]});
+      worker.emit({type:'snapshot',snap:rejected,appliedPlayerCommands:0});
+      expect(appStore.get().commandRejections).toHaveLength(0);
+    }finally{client.dispose();}
+  });
   it('does not release an in-flight step on independent snapshot and acknowledges only consumed orders',async()=>{
     const pack=await loadTestPack(),engine=createEngine(pack,opts),client=new EngineClient();
     try{

@@ -7,6 +7,7 @@ import type { UiMeta, UiSnapshot } from '../engine/ui';
 import type { TemplateComposition, TemplatePreview } from '../engine/military/templateStats';
 import type {GarrisonRouteDiagnosis} from '../engine/military/garrisonRouteDiagnostics';
 import type { TraceRequest, TraceResult } from '../engine/engine';
+import type {MovementPreview} from '../engine/military/movementPreview';
 import { appStore } from './store';
 import { saveAutosave } from './idb';
 
@@ -169,7 +170,7 @@ export class EngineClient {
 
   async startGame(pack: Pack, opts: GameOptions): Promise<void> {
     this.dispose();
-    appStore.set({ pendingCommands: 0, speed: 0, snap: null, meta: null, alertLog: [], lastAlertId: 0, statusMessage: null });
+    appStore.set({ pendingCommands: 0, speed: 0, snap: null, meta: null, alertLog: [], commandRejections: [], lastAlertId: 0, statusMessage: null });
     const worker = new EngineWorker();
     this.worker = worker;
     worker.onmessage = (ev: MessageEvent) => {
@@ -201,11 +202,13 @@ export class EngineClient {
     if (m.type === 'snapshot') {
       const snap = m.snap as UiSnapshot;
       const st = appStore.get();
-      const alertLog = [...st.alertLog, ...(snap.alerts ?? []).filter(a => a.id > st.lastAlertId)];
+      const freshAlerts = (snap.alerts ?? []).filter(a => a.id > st.lastAlertId);
+      const alertLog = [...st.alertLog, ...freshAlerts];
+      const rejections = freshAlerts.filter(a => a.kind === 'commandRejected');
       if (alertLog.length > 100) alertLog.splice(0, alertLog.length - 100);
       const stepComplete = m.stepComplete === true;
       if (stepComplete) this.stepping = false;
-      appStore.set({ snap, alertLog, lastAlertId: snap.lastAlertId, pendingCommands: Math.max(0, st.pendingCommands - (m.appliedPlayerCommands ?? 0)),
+      appStore.set({ snap, alertLog, ...(rejections.length ? {commandRejections: [...st.commandRejections, ...rejections].slice(-10)} : {}), lastAlertId: snap.lastAlertId, pendingCommands: Math.max(0, st.pendingCommands - (m.appliedPlayerCommands ?? 0)),
         ...(stepComplete && m.error ? { speed: 0, statusMessage: String(m.error) } :
           m.warning ? { statusMessage: String(m.warning) } : {}) });
       // An unrelated read-only snapshot must not release a step in flight.
@@ -297,7 +300,7 @@ export class EngineClient {
       const m = await this.request({ type: 'load', buf: copy }, 'loaded', 15000, [copy.buffer as ArrayBuffer]);
       if (m.ok) {
         const snap = m.snap as UiSnapshot;
-        appStore.set({ snap, pendingCommands: m.pendingPlayerCommands ?? 0, selection: { prov: null, unitId: null, country: null }, alertLog: snap.alerts ?? [], lastAlertId: snap.lastAlertId, meta: m.meta as UiMeta });
+        appStore.set({ snap, pendingCommands: m.pendingPlayerCommands ?? 0, selection: { prov: null, unitId: null, country: null }, alertLog: snap.alerts ?? [], commandRejections: [], lastAlertId: snap.lastAlertId, meta: m.meta as UiMeta });
         this.onSnapshotHook?.();
       }
       return { ok: m.ok as boolean, violations: m.violations as string[] | undefined };
@@ -310,6 +313,12 @@ export class EngineClient {
   async diagnoseGarrison(orderId:number):Promise<GarrisonRouteDiagnosis> {
     const m=await this.request({type:'diagnoseGarrison',orderId},'garrisonDiagnosis',8000);
     return m.result as GarrisonRouteDiagnosis;
+  }
+
+  async previewMovement(units:number[],target:number):Promise<MovementPreview>{
+    if(this.loading)throw new Error('Load in progress');
+    const m=await this.request({type:'movementPreview',units,target},'movementPreviewResult',5000);
+    return m.result as MovementPreview;
   }
 
   async previewTemplate(composition: TemplateComposition): Promise<TemplatePreview> {

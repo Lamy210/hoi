@@ -1,0 +1,47 @@
+import {validateCommandPreview} from '../core/command';
+import {atWar,type Unit,type WorldState} from '../core/state';
+import {formatDate} from '../clock/date';
+import {canEnterProvince,findPath,planMovementEdit,segmentDays,type MovementEdit} from '../systems/movement';
+
+export interface MovementEstimate {unitId:number;route:number[];days:number;arrivalDate:string}
+export type MovementPreview = {tick:number;target:number;kind:'travelUnits'|'redirectUnits'|'attackUnits';reason:string|null;units:MovementEstimate[]};
+
+/** Daily movement discards unused fractional days at every edge. */
+export function estimateMovementDays(w:WorldState,u:Unit,plan:MovementEdit):number|null{
+  let total=0;
+  for(let i=plan.segIdx;i<plan.path.length-1;i++){
+    const from=plan.path[i],to=plan.path[i+1];
+    if(!canEnterProvince(w,to,u.owner,true))return null;
+    const duration=i===plan.segIdx?plan.segDays:segmentDays(w,from,to,u);
+    const remaining=duration-(i===plan.segIdx?plan.segProgress:0);
+    if(!Number.isFinite(remaining)||duration<=0)return null;
+    total+=Math.max(1,Math.ceil(remaining));
+    if(!Number.isSafeInteger(total))return null;
+  }
+  return total;
+}
+export function previewMovement(w:WorldState,ids:unknown,target:number):MovementPreview{
+  const result:MovementPreview={tick:w.tick,target,kind:'travelUnits',reason:null,units:[]};
+  if(!Array.isArray(ids)||!ids.length||ids.length>256||!ids.every(Number.isSafeInteger)||new Set(ids).size!==ids.length)
+    return {...result,reason:'badParams'};
+  if(!Number.isInteger(target)||target<0||target>=w.prov.count)return {...result,reason:'badTarget'};
+  const selected=ids.map(id=>w.units.find(u=>u.id===id&&!u.destroyed&&u.owner===w.playerCountry));
+  if(selected.some(u=>!u))return {...result,reason:'notYourUnit'};
+  const units=selected as Unit[];
+  result.kind=atWar(w,w.playerCountry,w.prov.controller[target])?'attackUnits':units.some(u=>u.path.length)?'redirectUnits':'travelUnits';
+  const reason=validateCommandPreview(w,result.kind,{units:ids,target},'player');
+  if(reason!==null)return {...result,reason};
+  for(const u of units){
+    let plan:MovementEdit|null;
+    if(result.kind==='redirectUnits')plan=planMovementEdit(w,u,target);
+    else{
+      const path=result.kind==='attackUnits'?[u.loc,target]:findPath(w,u.loc,target,u.owner,false);
+      plan=path?{path,segIdx:0,segProgress:0,segDays:path.length>1?segmentDays(w,path[0],path[1],u):0}:null;
+    }
+    if(!plan)return {...result,reason:'noPath',units:[]};
+    const days=estimateMovementDays(w,u,plan);
+    if(days===null)return {...result,reason:'noPath',units:[]};
+    result.units.push({unitId:u.id,route:plan.path.length?plan.path.slice(plan.segIdx):[u.loc],days,arrivalDate:formatDate(w.epochDays+w.tick+days)});
+  }
+  return result;
+}

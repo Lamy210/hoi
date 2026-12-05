@@ -20,6 +20,8 @@ test('師団の移動先変更から停止・待機を通常UIで指示できる
     await destination.selectOption(value);
   }
   await choose('JP-04');
+  await expect(page.getByTestId('destination-movement-preview')).toContainText('予定：約');
+  await expect(page.getByTestId('pending-orders')).toHaveCount(0);
   await page.getByTestId('confirm-move').click();
   await page.getByTestId('apply-pending').click();
   await expect(page.getByTestId('movement-edit-hint')).toBeVisible();

@@ -4,6 +4,7 @@ import { createEngine, type Engine, type TraceRequest } from './engine';
 import { civilFromDays } from './clock/date';
 import { runTickBatch } from './core/tickBatch';
 import { previewTemplate } from './military/templateStats';
+import {previewMovement} from './military/movementPreview';
 import {diagnoseGarrisonRoutes} from './military/garrisonRouteDiagnostics';
 import type { Pack } from './scenario/types';
 
@@ -103,6 +104,11 @@ self.onmessage = async (ev: MessageEvent) => {
       case 'previewTemplate': {
         if (!engine) throw new Error('Engine not initialized');
         reply({ type: 'templatePreview', result: previewTemplate(msg.composition) });
+        break;
+      }
+      case 'movementPreview': {
+        if(!engine)throw new Error('Engine not initialized');
+        reply({type:'movementPreviewResult',result:previewMovement(engine.world,msg.units,msg.target)});
         break;
       }
       case 'trace': {

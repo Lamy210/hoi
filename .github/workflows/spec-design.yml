@@ -71,3 +71,5 @@ jobs:
       - run: npx openspec validate atomic-army-group-front-assignments --strict
       - run: npx openspec validate atomic-army-group-multifront-deployment --strict
       - run: npx openspec validate research-pending-order-feedback --strict
+      - run: npx openspec validate localized-command-rejection --strict
+      - run: npx openspec validate movement-eta-preview --strict
