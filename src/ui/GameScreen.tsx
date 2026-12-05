@@ -446,20 +446,24 @@ export function GameScreen() {
     setDestination('');
     selectUnits([],false);
   }
-  function sendAttack(prov: number) {
+  function sendAttack(prov: number, direct=false) {
     if (!canMove || !attackTargets.includes(prov)) {
       appStore.set({ statusMessage: st.pendingCommands>0?(lang==='ja'?'先の命令の適用を待っています':'Waiting for earlier orders'):!canMove?t(lang,'reason.unitBusy'):t(lang, 'units.attackInvalid') });
       return;
     }
-    engineClient.command('attackUnits', { units: chosen.map(u => u.id), target: prov });
+    const payload={units:chosen.map(u=>u.id),target:prov};
+    if(direct){if(!engineClient.directTacticalOrder('attackUnits',payload))return;}
+    else engineClient.command('attackUnits',payload);
     setAttackMode(false); setMoveMode(false); setDestination('');
   }
-  function sendMove(prov: number) {
+  function sendMove(prov: number, direct=false) {
     if (!canRedirect) { appStore.set({statusMessage: st.pendingCommands>0?(lang==='ja'?'先の命令の適用を待っています':'Waiting for earlier orders'):t(lang,'reason.unitBusy')});return; }
     if (!Number.isInteger(prov) || prov < 0 || prov >= gameMeta.provIds.length) {appStore.set({statusMessage:t(lang,'reason.badProvince')});return;}
     if(chosen.every(u=>!u.moving&&u.loc===prov)){appStore.set({statusMessage:t(lang,'reason.alreadyAtTarget')});return;}
     if (player.atWar.includes(gameSnap.controller[prov])) { appStore.set({ statusMessage: t(lang, 'reason.useAttack') }); return; }
-    engineClient.command(hasMoving?'redirectUnits':'travelUnits', { units: chosen.map(u => u.id), target: prov });
+    const type=hasMoving?'redirectUnits':'travelUnits',payload={units:chosen.map(u=>u.id),target:prov};
+    if(direct){if(!engineClient.directTacticalOrder(type,payload))return;}
+    else engineClient.command(type,payload);
     setMoveMode(false);
     setDestination('');
   }
@@ -478,10 +482,10 @@ export function GameScreen() {
       if(e.shiftKey){
         if(!canControl){appStore.set({statusMessage:t(lang,'reason.unitBusy')});return;}
         if(player.atWar.includes(gameSnap.controller[prov])){appStore.set({statusMessage:t(lang,'reason.useAttack')});return;}
-        engineClient.command('appendTravelWaypoint',{units:chosen.map(u=>u.id),target:prov});
+        if(!engineClient.directTacticalOrder('appendTravelWaypoint',{units:chosen.map(u=>u.id),target:prov}))return;
         setMoveMode(false);setAttackMode(false);setDestination('');
-      }else if (player.atWar.includes(gameSnap.controller[prov])) sendAttack(prov);
-      else sendMove(prov);
+      }else if (player.atWar.includes(gameSnap.controller[prov])) sendAttack(prov,true);
+      else sendMove(prov,true);
     }
   }
   function updateOffensiveTargets(provinces:readonly number[],mode:SelectionMergeMode){
@@ -949,7 +953,7 @@ export function GameScreen() {
           {lang==='ja'?'ドラッグで師団を囲む · Ctrl/⌘/Shift:追加 · Alt:除外 · 最大256師団 · Esc:終了':
             'Drag around divisions · Ctrl/⌘/Shift: add · Alt: remove · max 256 · Esc: exit'}
         </div>}
-        {chosen.length>0&&!attackMode&&!moveMode&&!marqueeMode&&!frontDraft&&frontTargetId===null&&<div className="direct-order-hint" role="status" data-testid="direct-order-hint">{lang==='ja'?`${chosen.length}師団選択中 · 右クリックで移動／攻撃 · Shift+右クリックで経由地 · Hで停止`:`${chosen.length} selected · Right-click to move / attack · Shift+right-click waypoint · H halt`}{st.pendingCommands>0&&(lang==='ja'?' · 命令適用待ち':' · Orders pending')}</div>}
+        {chosen.length>0&&!attackMode&&!moveMode&&!marqueeMode&&!frontDraft&&frontTargetId===null&&<div className="direct-order-hint" role="status" data-testid="direct-order-hint">{lang==='ja'?`${chosen.length}師団選択中 · 右クリックで移動／攻撃（停止中は即時適用） · Shift+右クリックで経由地 · Hで停止`:`${chosen.length} selected · Right-click move / attack (auto-apply while paused) · Shift+right-click waypoint · H halt`}{st.pendingCommands>0&&(lang==='ja'?' · 命令適用待ち':' · Orders pending')}</div>}
         {attackMode&&<div className="map-marquee-hint attack-preview-hint" role="status" data-testid="attack-preview-hint">
           {lang==='ja'?`攻撃候補 ${attackTargets.length}州：照準マークの州を選択（Escで取消）`:`${attackTargets.length} attack candidates: choose a marked province (Esc to cancel)`}
           <br/><small>{lang==='ja'?'選択中の全師団に共通する候補です。命令確定時に再検証されます。':'Candidates are shared by all selected divisions. Orders are revalidated on application.'}</small>

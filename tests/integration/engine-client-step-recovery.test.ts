@@ -44,6 +44,27 @@ describe('EngineClient step acknowledgement',()=>{
       expect(appStore.get().commandRejections).toHaveLength(0);
     }finally{client.dispose();}
   });
+  it('auto-commits a direct paused order exactly once without advancing time',async()=>{
+    const pack=await loadTestPack(),engine=createEngine(pack,opts),client=new EngineClient();
+    try{
+      await client.startGame(pack,opts);
+      const worker=fake.FakeWorker.latest,snap=engine.getUiSnapshot(0);
+      const p={units:[1],target:2};
+      expect(client.directTacticalOrder('travelUnits',p)).toBe(true);
+      expect(worker.messages.slice(-2)).toEqual([
+        {type:'command',cmdType:'travelUnits',p},
+        {type:'applyTacticalOrders',sinceAlertId:0}
+      ]);
+      expect(client.directTacticalOrder('haltUnits',{units:[1]})).toBe(false);
+      expect(client.step(1,0)).toBe(false);
+      worker.emit({type:'snapshot',snap,stepComplete:true,completedTicks:0,appliedPlayerCommands:1});
+      expect(appStore.get()).toMatchObject({pendingCommands:0,snap:{tick:0}});
+      appStore.set({speed:4});
+      expect(client.directTacticalOrder('haltUnits',{units:[1]})).toBe(true);
+      expect(worker.messages.at(-1)).toMatchObject({type:'command',cmdType:'haltUnits'});
+      expect(worker.messages.filter(m=>m.type==='applyTacticalOrders')).toHaveLength(1);
+    }finally{client.dispose();}
+  });
   it('does not release an in-flight step on independent snapshot and acknowledges only consumed orders',async()=>{
     const pack=await loadTestPack(),engine=createEngine(pack,opts),client=new EngineClient();
     try{

@@ -265,6 +265,20 @@ export class EngineClient {
     appStore.set({ pendingCommands: appStore.get().pendingCommands + 1 });
   }
 
+  /** Direct map orders auto-commit while paused if there is no earlier UI order.
+   * FIFO in the Worker remains authoritative. An in-flight day or mixed queue
+   * leaves the order pending; never retry or advance a day automatically.
+   */
+  directTacticalOrder(cmdType:'travelUnits'|'redirectUnits'|'haltUnits'|'attackUnits'|'appendTravelWaypoint',p:Record<string,unknown>):boolean{
+    if(!this.worker||this.loading)return false;
+    const st=appStore.get();
+    if(st.pendingCommands>0)return false;
+    try{this.command(cmdType,p);}
+    catch(error){appStore.set({statusMessage:String(error),speed:0});return false;}
+    if(st.speed===0&&!this.stepping)this.applyTacticalOrders();
+    return true;
+  }
+
   /** Use the same in-flight barrier as a day step, without advancing game time. */
   applyTacticalOrders():boolean{
     const st=appStore.get();
