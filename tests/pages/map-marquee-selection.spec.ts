@@ -59,7 +59,7 @@ test('師団一覧でShift範囲選択・Ctrlトグルが一括指揮に反映�
   await expect(page.getByTestId('quick-halt-selected')).toBeEnabled();
 });
 
-test('範囲選択モードを使わないドラッグは地図のパン操作を維持する',async({page})=>{
+test('中ボタンドラッグは地図のパン操作を維持する',async({page})=>{
   await startJapan(page);
   const canvas=page.getByTestId('map').locator('canvas').first();
   const bounds=await canvas.boundingBox();
@@ -67,10 +67,25 @@ test('範囲選択モードを使わないドラッグは地図のパン操作�
   const original=await canvas.getAttribute('data-camera-x');
   const x=bounds.x+bounds.width/2,y=bounds.y+bounds.height/2;
   await page.mouse.move(x,y);
-  await page.mouse.down();
+  await page.mouse.down({button:'middle'});
   await page.mouse.move(x+70,y+30,{steps:6});
-  await page.mouse.up();
+  await page.mouse.up({button:'middle'});
   await expect(canvas).not.toHaveAttribute('data-camera-x',original??'');
   await expect(page.getByTestId('map-marquee-layer')).toHaveCount(0);
   await expect(page.getByTestId('quick-unit-actions')).toHaveCount(0);
+});
+
+test('通常の左ドラッグで師団を選択し詳細パネルを折りたためる',async({page})=>{
+  await startJapan(page);
+  const marker=page.getByTestId('unit-marker-JP-13');
+  const a=await marker.boundingBox();if(!a)throw Error('marker unavailable');
+  const x=a.x+a.width/2,y=a.y+a.height/2;
+  await page.mouse.move(x-24,y-24);await page.mouse.down();await page.mouse.move(x+24,y+24,{steps:8});
+  await expect(page.getByTestId('map-direct-marquee')).toBeVisible();await page.mouse.up();
+  await expect(marker).toHaveAttribute('aria-pressed','true');
+  await expect(page.getByTestId('map-marquee-layer')).toHaveCount(0);
+  await page.getByTestId('toggle-map-details').click();
+  await expect(page.getByTestId('map-details-panel')).toBeHidden();
+  await page.getByTestId('toggle-map-details').click();
+  await expect(page.getByTestId('map-details-panel')).toBeVisible();
 });

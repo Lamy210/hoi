@@ -11,7 +11,7 @@ import { ArmyManagement, DivisionResources } from './ArmyManagement';
 import {ArmyCommandDock} from './ArmyCommandDock';
 import {PortDirectory} from './PortDirectory';
 import { OrderOfBattleExplorer } from './OrderOfBattle';
-import { divisionsInRectangle, mergeDivisionSelection, type ScreenRect, type SelectionMergeMode } from './mapSelection';
+import { displayedDivisionsInRectangle, mergeDivisionSelection, type ScreenRect, type SelectionMergeMode } from './mapSelection';
 import { provincesInRectangle, updateFrontDraftProvinces, canCommitFrontDraft, canCommitFrontEdit, frontProvinceChangeSummary, provincesAlongStroke, nearestProjectedProvince } from './frontMapPlanning';
 import { frontCreationCandidates, type FrontCreationSource } from './frontCreationSelection';
 import type {FormationScope} from '../engine/military/formationOverview';
@@ -55,6 +55,9 @@ export function GameScreen() {
   const [attackMode, setAttackMode] = useState(false);
   const [destination, setDestination] = useState('');
   const [rosterOpen, setRosterOpen] = useState(true);
+  const [detailsOpen,setDetailsOpen]=useState(true);
+  const directGesture=useRef<{id:number;button:number;origin:{x:number;y:number};last:{x:number;y:number};dragged:boolean}|null>(null);
+  const suppressDirectClick=useRef(false);
   const [rosterView, setRosterView] = useState<'tree'|'list'>('tree');
   const [focusedFormation,setFocusedFormation]=useState<FormationScope|null>(null);
   const [frontVisibility,setFrontVisibility]=useState<FrontVisibility>('all');
@@ -288,10 +291,11 @@ export function GameScreen() {
       battle: snap.battles.includes(province),
       label: (lang === 'ja' ? meta.provNameJa[province] : meta.provNameEn[province]) + ' — ' + t(lang, 'units.friendly') + ' ' + list.filter(u => u.owner === snap.playerCountry).length + ' / ' + t(lang, 'units.hostile') + ' ' + list.filter(u => u.owner !== snap.playerCountry).length,
       selected: list.some(u => selected.has(u.id)), moving: list.some(u => u.moving),
+      ownedUnitIds:list.filter(u=>u.owner===snap.playerCountry).map(u=>u.id),
     })).concat(moving.map(u=>({
       province:u.loc,provinceId:meta.provIds[u.loc],count:u.owner===snap.playerCountry?1:0,hostileCount:u.owner===snap.playerCountry?0:1,
       battle:false,label:'#'+u.id+' — '+(lang==='ja'?meta.provNameJa[u.loc]:meta.provNameEn[u.loc])+' → '+(lang==='ja'?meta.provNameJa[u.nextProvince]:meta.provNameEn[u.nextProvince]),
-      selected:selected.has(u.id),moving:true,motion:{unitId:u.id,nextProvince:u.nextProvince,progress:u.segmentProgress,days:u.segmentDays},
+      selected:selected.has(u.id),ownedUnitIds:u.owner===snap.playerCountry?[u.id]:[],moving:true,motion:{unitId:u.id,nextProvince:u.nextProvince,progress:u.segmentProgress,days:u.segmentDays},
     }))), snap.units.filter(u => u.owner === snap.playerCountry && selected.has(u.id) && u.moving).map(u => u.route),{tick:snap.tick,speed:st.speed});
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [mapReady, snap, meta, st.selection, lang, st.speed]);
@@ -493,6 +497,7 @@ export function GameScreen() {
   }
 
   function handleMapClick(e: React.MouseEvent): void {
+    if(suppressDirectClick.current){suppressDirectClick.current=false;return;}
     const movingMarker=(e.target as Element).closest<HTMLElement>('[data-moving-unit-id]');
     const { prov, marker } = provinceFromEvent(e);
     if (prov === null) return;
@@ -543,6 +548,40 @@ export function GameScreen() {
     const rect=e.currentTarget.getBoundingClientRect();
     return {x:Math.max(0,Math.min(rect.width,e.clientX-rect.left)),
       y:Math.max(0,Math.min(rect.height,e.clientY-rect.top))};
+  }
+  function beginDirectGesture(e:ReactPointerEvent<HTMLDivElement>){
+    if(e.pointerType!=='mouse'||(e.button!==0&&e.button!==1)||!mapReady||st.panel||marqueeMode||frontDraft||frontTargetId!==null||moveMode||attackMode||directGesture.current)return;
+    // Preserve ordinary marker/port/control clicks and touch gestures.
+    if((e.target as Element).closest('button,input,select,a,[role="button"]'))return;
+    suppressDirectClick.current=false;
+    e.preventDefault();e.stopPropagation();
+    const point=pointInMarquee(e);
+    directGesture.current={id:e.pointerId,button:e.button,origin:point,last:point,dragged:false};
+    e.currentTarget.setPointerCapture(e.pointerId);
+  }
+  function moveDirectGesture(e:ReactPointerEvent<HTMLDivElement>){
+    const d=directGesture.current;if(!d||d.id!==e.pointerId)return;
+    e.preventDefault();e.stopPropagation();
+    const point=pointInMarquee(e);
+    if(!d.dragged&&Math.hypot(point.x-d.origin.x,point.y-d.origin.y)<5)return;
+    d.dragged=true;
+    if(d.button===1)rendererRef.current?.panBy(point.x-d.last.x,point.y-d.last.y);
+    else setMarquee({x1:d.origin.x,y1:d.origin.y,x2:point.x,y2:point.y});
+    d.last=point;
+  }
+  function endDirectGesture(e:ReactPointerEvent<HTMLDivElement>,cancel=false){
+    const d=directGesture.current;if(!d||d.id!==e.pointerId)return;
+    directGesture.current=null;setMarquee(null);
+    e.stopPropagation();
+    if(e.currentTarget.hasPointerCapture(e.pointerId))e.currentTarget.releasePointerCapture(e.pointerId);
+    if(cancel||!d.dragged||d.button!==0)return;
+    suppressDirectClick.current=true;
+    if(st.panel||marqueeMode||frontDraft||frontTargetId!==null||moveMode||attackMode)return;
+    const point=pointInMarquee(e),r=rendererRef.current;if(!r)return;
+    const ids=displayedDivisionsInRectangle(r.getUnitPositions(),{x1:d.origin.x,y1:d.origin.y,x2:point.x,y2:point.y});
+    const mode:SelectionMergeMode=e.altKey?'remove':e.ctrlKey||e.metaKey||e.shiftKey?'add':'replace';
+    const next=mergeDivisionSelection(selectedIds,ids,ownUnits.map(u=>u.id),mode);
+    if(next===null)appStore.set({statusMessage:t(lang,'units.limit')});else selectUnits(next,false);
   }
   function beginMarquee(e:ReactPointerEvent<HTMLDivElement>){
     if(e.button!==0 || marqueePointer.current || !mapReady) return;
@@ -605,7 +644,7 @@ export function GameScreen() {
       else setFrontDraft({...frontDraft,provinces:next});
       return;
     }
-    const incoming=divisionsInRectangle(ownUnits,province=>r.projectProvince(province),box);
+    const incoming=displayedDivisionsInRectangle(r.getUnitPositions(),box);
     const next=mergeDivisionSelection(selectedIds,incoming,ownUnits.map(u=>u.id),mode);
     if(next===null)appStore.set({statusMessage:t(lang,'units.limit')});
     else selectUnits(next,false);
@@ -770,11 +809,17 @@ export function GameScreen() {
           className="map-container"
           ref={mapRef}
           data-testid="map"
+          onPointerDownCapture={e=>{suppressDirectClick.current=false;beginDirectGesture(e);}}
+          onPointerMoveCapture={moveDirectGesture}
+          onPointerUpCapture={e=>endDirectGesture(e)}
+          onPointerCancel={e=>endDirectGesture(e,true)}
+          onLostPointerCapture={e=>endDirectGesture(e,true)}
           onClick={handleMapClick}
           onContextMenu={handleMapContext}
           onMouseMove={handleMapMove}
           onMouseLeave={() => setHoverProv(null)}
         >
+          {!marqueeMode&&!frontDraft&&frontTargetId===null&&marquee&&<div className="map-marquee-rectangle direct-marquee" data-testid="map-direct-marquee" aria-hidden="true" style={{left:Math.min(marquee.x1,marquee.x2),top:Math.min(marquee.y1,marquee.y2),width:Math.abs(marquee.x2-marquee.x1),height:Math.abs(marquee.y2-marquee.y1)}}/>}
           {(marqueeMode||frontDraft||frontTargetId!==null)&&<div className="map-marquee-layer" data-testid="map-marquee-layer"
             aria-label={frontTargetId!==null?(lang==='ja'?'ドラッグで攻勢計画線を描く':'Drag to sketch offensive line'):frontDraft?(lang==='ja'?'戦線州をクリックまたは矩形ドラッグ':'Click or drag to draft a front'):(lang==='ja'?'ドラッグで師団を矩形選択':'Drag to box-select divisions')}
             onPointerDown={beginMarquee}
@@ -800,6 +845,7 @@ export function GameScreen() {
             ⚓ {lang==='ja'?'港':'Ports'} ({meta.maritime?.ports.length??0})
           </button>
           <select data-testid="front-visibility" aria-label={lang==='ja'?'戦線表示':'Front visibility'} value={frontVisibility} onChange={e=>setFrontVisibility(e.target.value as FrontVisibility)}><option value="all">{lang==='ja'?'全戦線':'All fronts'}</option><option value="selected">{lang==='ja'?'選択部隊の戦線':'Selected fronts'}</option><option value="off">{lang==='ja'?'戦線非表示':'Hide fronts'}</option></select>
+          <button data-testid="toggle-map-details" aria-expanded={detailsOpen} onClick={()=>setDetailsOpen(v=>!v)}>{detailsOpen?(lang==='ja'?'詳細を閉じる':'Hide details'):(lang==='ja'?'詳細を開く':'Show details')}</button>
           <button data-testid="map-reset" disabled={!mapReady} onClick={() => rendererRef.current?.resetView()}>{t(lang, 'map.reset')}</button>
           <button type="button" data-testid="map-box-select" aria-pressed={marqueeMode} disabled={!mapReady}
             onClick={toggleMarquee}>{marqueeMode?(lang==='ja'?'範囲選択を終了':'Exit box select'):(lang==='ja'?'▱ 範囲選択':'▱ Box select')}</button>
@@ -920,7 +966,7 @@ export function GameScreen() {
           </div>
         )}
         <AlertFeed />
-        <div className="right-panel">
+        <div className="right-panel" hidden={!detailsOpen} data-testid="map-details-panel">
           <section className="panel-section unit-roster" data-testid="unit-roster">
             <button data-testid="toggle-unit-roster" aria-expanded={rosterOpen} onClick={() => setRosterOpen(!rosterOpen)}>{t(lang, 'units.roster')} ({ownUnits.length}) {rosterOpen ? '▴' : '▾'}</button>
             {rosterOpen && <>

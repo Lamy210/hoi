@@ -306,6 +306,7 @@ export function createCanvasRenderer(
   const renderer = {
     whenReady: () => ready,
     setUnitOverlay: units.set,
+    getUnitPositions: units.getUnitPositions,
     setFrontOverlay: units.setFronts,
     setAttackTargets: units.setAttackTargets,
     setPreviewRoutes: units.setPreviewRoutes,
@@ -340,6 +341,7 @@ export function createCanvasRenderer(
       rebuildPaths();
       draw();
     },
+    panBy(dx:number,dy:number){if(!readyForInput||!Number.isFinite(dx)||!Number.isFinite(dy))return;camera.offsetX+=dx;camera.offsetY+=dy;rebuildPaths();draw();},
     resize,
     dispose() {
       disposed = true;
