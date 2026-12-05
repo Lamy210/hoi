@@ -48,9 +48,9 @@ test('公開版でズーム・ドラッグ・研究・戦争画面を通常操�
   const beforePan = await canvas.getAttribute('data-camera-x');
   const beforePanImage = await canvas.screenshot();
   await page.mouse.move(rect.x + rect.width * 0.6, rect.y + rect.height * 0.4);
-  await page.mouse.down();
+  await page.mouse.down({button:'middle'});
   await page.mouse.move(rect.x + rect.width * 0.6 + 90, rect.y + rect.height * 0.4 + 40, { steps: 5 });
-  await page.mouse.up();
+  await page.mouse.up({button:'middle'});
   await expect(canvas).not.toHaveAttribute('data-camera-x', beforePan!);
   expect((await canvas.screenshot()).equals(beforePanImage)).toBe(false);
   await expect(page.getByTestId('province-panel')).toHaveCount(0);

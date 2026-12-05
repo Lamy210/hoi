@@ -147,6 +147,23 @@ export function tickMovement(w: WorldState): void {
 }
 
 
+/** Append a peaceful waypoint without replacing an existing committed segment. */
+export function planTravelWaypoint(w:WorldState,u:Unit,target:number):MovementEdit|null{
+  if(!Number.isInteger(target)||target<0||target>=w.prov.count)return null;
+  if(u.path.length===0)return planMovementEdit(w,u,target);
+  if(u.segIdx<0||u.segIdx>=u.path.length-1||u.path[u.segIdx]!==u.loc||!Number.isFinite(u.segDays)||u.segDays<=0)return null;
+  const remaining=u.path.slice(u.segIdx);
+  // Never extend an attack route or route whose transit rights were lost.
+  if(remaining.some(p=>!canEnterProvince(w,p,u.owner,false)))return null;
+  const end=remaining[remaining.length-1];
+  const suffix=findPath(w,end,target,u.owner,false);
+  if(!suffix)return null;
+  const path=[...remaining,...suffix.slice(1)];
+  // Bound adversarial looping routes without restricting ordinary simple paths.
+  if(path.length>Math.max(256,w.prov.count*4))return null;
+  return {path,segIdx:0,segProgress:u.segProgress,segDays:u.segDays};
+}
+
 /** A route edit preserves an already-started segment. No new persistent state is needed. */
 export interface MovementEdit {
   path: number[];

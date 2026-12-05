@@ -265,6 +265,15 @@ export class EngineClient {
     appStore.set({ pendingCommands: appStore.get().pendingCommands + 1 });
   }
 
+  /** Use the same in-flight barrier as a day step, without advancing game time. */
+  applyTacticalOrders():boolean{
+    const st=appStore.get();
+    if(!this.worker||this.loading||this.stepping||st.speed!==0||!st.pendingCommands)return false;
+    this.stepping=true;
+    try{this.send({type:'applyTacticalOrders',sinceAlertId:st.lastAlertId});return true;}
+    catch(error){this.stepping=false;appStore.set({statusMessage:String(error),speed:0});return false;}
+  }
+
   step(ticks = 1, sinceAlertId: number): boolean {
     if (!this.worker || this.loading || this.stepping) return false;
     this.stepping = true;

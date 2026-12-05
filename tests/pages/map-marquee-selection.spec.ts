@@ -78,9 +78,25 @@ test('中ボタンドラッグは地図のパン操作を維持する',async({pa
 test('通常の左ドラッグで師団を選択し詳細パネルを折りたためる',async({page})=>{
   await startJapan(page);
   const marker=page.getByTestId('unit-marker-JP-13');
+  await expect(marker).toBeVisible();
   const a=await marker.boundingBox();if(!a)throw Error('marker unavailable');
   const x=a.x+a.width/2,y=a.y+a.height/2;
-  await page.mouse.move(x-24,y-24);await page.mouse.down();await page.mouse.move(x+24,y+24,{steps:8});
+  // Start on uncovered canvas, not a nearby unit/port or map control.
+  const gesture=await page.evaluate(({x,y})=>{
+    const map=document.querySelector('[data-testid="map"]')!.getBoundingClientRect();
+    for(const d of [32,48,64,80,96,128]){
+      for(const sx of [-1,1])for(const sy of [-1,1]){
+        const start={x:x+sx*d,y:y+sy*d},end={x:x-sx*8,y:y-sy*8};
+        if(start.x<map.left+2||start.x>map.right-2||start.y<map.top+2||start.y>map.bottom-2||end.x<map.left+2||end.x>map.right-2||end.y<map.top+2||end.y>map.bottom-2)continue;
+        const el=document.elementFromPoint(start.x,start.y);
+        if(el instanceof HTMLCanvasElement&&el.closest('[data-testid="map"]'))return {start,end};
+      }
+    }
+    return null;
+  },{x,y});
+  if(!gesture)throw Error('uncovered canvas near marker unavailable');
+  await page.mouse.move(gesture.start.x,gesture.start.y);await page.mouse.down();
+  await page.mouse.move(gesture.end.x,gesture.end.y,{steps:8});
   await expect(page.getByTestId('map-direct-marquee')).toBeVisible();await page.mouse.up();
   await expect(marker).toHaveAttribute('aria-pressed','true');
   await expect(page.getByTestId('map-marquee-layer')).toHaveCount(0);

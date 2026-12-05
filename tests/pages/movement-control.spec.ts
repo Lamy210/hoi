@@ -67,7 +67,8 @@ test('師団を選択して地図の右クリックだけで移動を指示で�
   await page.getByTestId('unit-marker-JP-13').click({button:'right'});
   await expect(page.getByTestId('pending-orders')).toBeVisible();
   await expect(page.getByTestId('date')).toHaveText(date);
-  await page.getByTestId('apply-pending').click();
+  await page.getByTestId('apply-tactical-orders').click();
   await expect(page.getByTestId('pending-orders')).toHaveCount(0);
+  await expect(page.getByTestId('date')).toHaveText(date);
   await expect.poll(async()=>await selected.getAttribute('data-location')==='JP-13'||(await selected.innerText()).includes('移動先')).toBe(true);
 });
