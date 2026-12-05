@@ -7,6 +7,8 @@ export interface MapUnitMarker {
   battle: boolean;
   label: string;
   selected: boolean;
+  /** Owned divisions represented by this marker, used for screen-space selection. */
+  ownedUnitIds?:number[];
   moving: boolean;
   /** Stable identity and committed segment for an individually moving division. */
   motion?: {unitId:number;nextProvince:number;progress:number;days:number};
@@ -54,6 +56,8 @@ export interface MapRenderer {
   projectProvince(prov: number): {x:number;y:number} | null;
   /** 状態ハッシュから決定論的に全配色を再構築（モード切替時） */
   rebuildAll(colors: string[]): void;
+  getUnitPositions():{id:number;x:number;y:number}[];
+  panBy(dx:number,dy:number):void;
   zoomBy(factor: number): void;
   resetView(): void;
   focusProvince(prov: number): void;

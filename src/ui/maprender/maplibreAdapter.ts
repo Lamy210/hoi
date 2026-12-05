@@ -150,6 +150,7 @@ export function createMaplibreRenderer(container: HTMLElement, ds: MapDataSource
   return {
     whenReady: () => ready,
     setUnitOverlay: units.set,
+    getUnitPositions: units.getUnitPositions,
     setFrontOverlay: units.setFronts,
     setAttackTargets: units.setAttackTargets,
     setPreviewRoutes: units.setPreviewRoutes,
@@ -197,6 +198,7 @@ export function createMaplibreRenderer(container: HTMLElement, ds: MapDataSource
       if (!Number.isInteger(prov) || prov < 0 || prov >= ds.provIds.length) return;
       map.jumpTo({ center: [ds.provLabelX[prov], ds.provLabelY[prov]], zoom: Math.max(map.getZoom(), 6) });
     },
+    panBy(dx:number,dy:number){if(Number.isFinite(dx)&&Number.isFinite(dy))map.panBy([-dx,-dy],{duration:0});},
     resize() {
       map.resize();
     },

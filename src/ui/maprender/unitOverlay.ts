@@ -62,6 +62,9 @@ export function createUnitOverlay(container: HTMLElement, project: (province: nu
       btn.hidden=!Number.isFinite(x)||!Number.isFinite(y)||x<0||y<0||x>container.clientWidth||y>container.clientHeight;
     }
   }
+  function getUnitPositions(){
+    return markers.flatMap(m=>{const button=buttons.get(keyOf(m));if(!button||button.hidden)return [];const x=parseFloat(button.style.left),y=parseFloat(button.style.top);return Number.isFinite(x)&&Number.isFinite(y)?(m.ownedUnitIds??[]).map(id=>({id,x,y})):[];});
+  }
   function animate(now:number){frame=0;refreshMarkers(now);if(clock.speed>0&&markers.some(m=>m.motion))frame=requestAnimationFrame(animate);}
   function schedule(){if(frame)cancelAnimationFrame(frame);frame=0;if(clock.speed>0&&markers.some(m=>m.motion))frame=requestAnimationFrame(animate);}
   let markers: MapUnitMarker[] = [], paths: number[][] = [];
@@ -190,5 +193,5 @@ export function createUnitOverlay(container: HTMLElement, project: (province: nu
     }
     refresh();schedule();
   }
-  return { set, setAttackTargets, setPreviewRoutes, setFronts: (next:MapFrontOverlay[])=>{fronts=next;refreshFronts();}, refresh, dispose: () => {if(frame)cancelAnimationFrame(frame);frame=0;root.remove();} };
+  return { set, getUnitPositions, setAttackTargets, setPreviewRoutes, setFronts: (next:MapFrontOverlay[])=>{fronts=next;refreshFronts();}, refresh, dispose: () => {if(frame)cancelAnimationFrame(frame);frame=0;root.remove();} };
 }
