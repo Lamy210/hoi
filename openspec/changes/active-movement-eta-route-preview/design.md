@@ -1,0 +1,3 @@
+# Design
+
+Estimate only: reuse estimateMovementDays, honoring first segment's committed progress and duration, rounding each edge independently as current daily tick does. Unknown on encirclement, active battle, blocked access, invalid durations. Own units only; no new persistent state. Snapshot cost is linear in total remaining own route lengths; benchmark before changing cadence. Preview uses the existing read-only RPC, same expiry and debounce, deduplicates identical province routes, and renders in shared CSS-pixel overlay with pointer-events none. No pathfinder in UI. This is not hourly simulation or waypoint editing; no command, save or combat rule change. #131 changes the same overlay; verify merged integration.

@@ -15,6 +15,31 @@ export function createUnitOverlay(container: HTMLElement, project: (province: nu
   plans.setAttribute('aria-hidden','true');
   root.appendChild(plans);
   root.appendChild(routes);
+  const previewRoutes=document.createElementNS(SVG,'svg');
+  previewRoutes.classList.add('movement-preview-routes');
+  previewRoutes.setAttribute('aria-hidden','true');
+  root.appendChild(previewRoutes);
+  let previewPaths:number[][]=[];
+  function refreshPreviewRoutes(){
+    previewRoutes.replaceChildren();
+    for(const path of previewPaths){
+      const points=path.map(project);
+      if(points.length<2||points.some(([x,y])=>!Number.isFinite(x)||!Number.isFinite(y)))continue;
+      const line=document.createElementNS(SVG,'polyline');
+      line.setAttribute('points',points.map(p=>p.join(',')).join(' '));
+      line.setAttribute('class','movement-preview-route');
+      line.setAttribute('data-testid','movement-preview-route');
+      previewRoutes.appendChild(line);
+      const [x,y]=points[points.length-1];
+      const end=document.createElementNS(SVG,'circle');
+      end.setAttribute('cx',String(x));end.setAttribute('cy',String(y));end.setAttribute('r','6');end.setAttribute('class','movement-preview-end');
+      previewRoutes.appendChild(end);
+    }
+  }
+  function setPreviewRoutes(next:number[][]){
+    previewPaths=[...new Map(next.filter(p=>p.length>1).map(p=>[p.join(','),p])).values()];
+    refreshPreviewRoutes();
+  }
   const targets = document.createElementNS(SVG, 'svg');
   targets.classList.add('attack-candidates');
   targets.setAttribute('aria-hidden','true');
@@ -119,6 +144,7 @@ export function createUnitOverlay(container: HTMLElement, project: (province: nu
   function refresh() {
     refreshFronts();
     refreshTargets();
+    refreshPreviewRoutes();
     refreshMarkers();
     routes.replaceChildren();
     for (const path of paths) {
@@ -164,5 +190,5 @@ export function createUnitOverlay(container: HTMLElement, project: (province: nu
     }
     refresh();schedule();
   }
-  return { set, setAttackTargets, setFronts: (next:MapFrontOverlay[])=>{fronts=next;refreshFronts();}, refresh, dispose: () => {if(frame)cancelAnimationFrame(frame);frame=0;root.remove();} };
+  return { set, setAttackTargets, setPreviewRoutes, setFronts: (next:MapFrontOverlay[])=>{fronts=next;refreshFronts();}, refresh, dispose: () => {if(frame)cancelAnimationFrame(frame);frame=0;root.remove();} };
 }

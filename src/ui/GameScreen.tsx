@@ -346,6 +346,11 @@ export function GameScreen() {
     return()=>{cancelled=true;clearTimeout(retry);};
   },[meta,previewKey,previewEnabled]);
   const shownPreview=previewEnabled&&travelPreview?.key===previewKey?travelPreview.result:null;
+  useEffect(()=>{
+    if(!mapReady)return;
+    rendererRef.current?.setPreviewRoutes(shownPreview&&!shownPreview.reason?shownPreview.units.map(u=>u.route):[]);
+    return()=>rendererRef.current?.setPreviewRoutes([]);
+  },[mapReady,shownPreview]);
   function previewText(result:MovementPreview):string{
     if(result.reason){const key='reason.'+result.reason;return Object.prototype.hasOwnProperty.call(catalogs[lang],key)?t(lang,key):t(lang,'reason.unknown')+' ('+result.reason+')';}
     const days=result.units.map(u=>u.days),min=Math.min(...days),max=Math.max(...days);
@@ -910,7 +915,7 @@ export function GameScreen() {
             <b>{(lang === 'ja' ? meta.provNameJa[hoverProv] : meta.provNameEn[hoverProv])}</b>
             {' — '}
             {lang === 'ja' ? snap.countries[snap.controller[hoverProv]]?.nameJa : snap.countries[snap.controller[hoverProv]]?.nameEn}
-            {destination===''&&shownPreview&&shownPreview.target===hoverProv&&<div data-testid="hover-movement-preview">{previewText(shownPreview)}<br/><small>{lang==='ja'?'現在条件による予測。戦闘・占領・通行権の変化は未反映。':'Current-conditions estimate; combat, occupation and access may change it.'}</small></div>}
+            {destination===''&&shownPreview&&shownPreview.target===hoverProv&&<div data-testid="hover-movement-preview">{previewText(shownPreview)}<br/><small>{lang==='ja'?'黄色の破線は命令前の予測経路。戦闘・占領・通行権の変化は未反映。':'Yellow dashed lines are preview routes; combat, occupation and access may change them.'}</small></div>}
             {attackMode&&<div>{attackTargets.includes(hoverProv)?(lang==='ja'?'攻撃候補':'Attack candidate'):(lang==='ja'?'選択師団の共通攻撃候補ではありません':'Not a shared attack candidate')}</div>}
           </div>
         )}
@@ -998,6 +1003,7 @@ export function GameScreen() {
               {chosen.length > 0 && canMove && attackTargets.length === 0 && <div className="muted">{t(lang, 'units.attackInvalid')}</div>}
               {moveMode && <div role="status" data-testid="move-hint">{t(lang, 'units.destinationHint')}</div>}
               {chosen.length > 0 && !canControl && <div className="muted">{t(lang, 'units.busy')}</div>}
+              {hasMoving&&<div className="muted" data-testid="selected-movement-eta">{(()=>{const moving=chosen.filter(u=>u.moving),known=moving.flatMap(u=>u.movementEta?[u.movementEta]:[]);if(!known.length)return lang==='ja'?'移動中：到着予定を予測できません':'Moving: ETA unavailable';const min=Math.min(...known.map(u=>u.days)),max=Math.max(...known.map(u=>u.days)),range=min===max?String(min):min+'–'+max;const latest=known.reduce((a,b)=>a.days>=b.days?a:b);return lang==='ja'?`移動中 ${moving.length}師団 · 残り約${range}日 · 最終予定 ${latest.arrivalDate}${known.length<moving.length?`（${moving.length-known.length}師団は不明）`:''}`:`${moving.length} moving · ~${range} days · latest ${latest.arrivalDate}${known.length<moving.length?` (${moving.length-known.length} unknown)`:''}`;})()}</div>}
               {hasMoving && <div className="muted" data-testid="movement-edit-hint">{lang==='ja'?'停止・移動先変更は進行済み区間の到着後に反映されます。戦闘中の撤退命令とは異なります。':'Halt and redirect preserve a started segment. This is not retreat from battle.'}</div>}
               {chosen.length > 0 && <div className="move-controls">
                 <select data-testid="move-destination" aria-label={t(lang, 'units.destination')} value={destination} onChange={e => setDestination(e.target.value)}>
