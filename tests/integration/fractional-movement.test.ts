@@ -1,6 +1,7 @@
 import {describe,it,expect} from 'vitest';
 import {createTestEngine} from '../helpers';
 import {findPath,advanceMovementSlice,segmentDays,tickMovement} from '../../src/engine/systems/movement';
+import {startWar} from '../../src/engine/military/war';
 import {estimateMovementDays} from '../../src/engine/military/movementPreview';
 
 async function fixture(){
@@ -42,6 +43,15 @@ describe('fractional movement budget',()=>{
     let days=1;
     while(restored.path.length&&days<=expected){tickMovement(e.world);days++;}
     expect(restored.path).toEqual([]);expect(days).toBe(expected);
+  });
+  it('does not skip intermediate combat checks during war, even in friendly territory',async()=>{
+    const {w,u,route}=await fixture();
+    const enemy=w.countries.alive.findIndex((alive,i)=>alive&&i!==u.owner);
+    startWar(w,u.owner,enemy,false);
+    const result=advanceMovementSlice(w,u,1);
+    expect(u.loc).toBe(route[1]);expect(u.segProgress).toBe(0);
+    expect(result.combatBoundary).toBe(true);
+    expect(result.usedDays).toBeCloseTo(.25,9);
   });
   it('rejects invalid budgets without advancing',async()=>{
     const {w,u}=await fixture(),before=structuredClone(u);

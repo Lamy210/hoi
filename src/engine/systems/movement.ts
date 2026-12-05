@@ -120,7 +120,10 @@ export function registerMovementSystem(): void {
 
 /** True only for a non-hostile edge; combat must observe hostile arrivals before any onward movement. */
 export function isPeacefulMovementEdge(w:WorldState,owner:number,from:number,to:number):boolean{
-  return !atWar(w,owner,w.prov.controller[from])&&!atWar(w,owner,w.prov.controller[to]);
+  // Until combat is subdaily, simultaneous enemy arrivals are not observable
+  // at intermediate friendly provinces. Conservatively isolate every edge for a belligerent.
+  return !w.wars.some(war=>war.status!=='ended'&&(war.aggressor===owner||war.defender===owner))&&
+    !atWar(w,owner,w.prov.controller[from])&&!atWar(w,owner,w.prov.controller[to]);
 }
 const MOVEMENT_EPSILON=1e-10;
 /** Advance one division using a bounded time budget in days. Hour slices may use 1/24.
