@@ -10,6 +10,7 @@ import { getEdge } from './map/adjacency';
 import {planSynchronizedTravel} from './military/synchronizedTravel';
 import {planManualWithdrawal} from './military/manualWithdrawal';
 import { findPath, segmentDays, planMovementEdit,planTravelWaypoint,planOffensiveMarch ,clearSpecialTravel,REDEPLOY_ORG_COST } from './systems/movement';
+import {planSeaTransfer,LANDING_ORG_COST} from './naval/seaTransfer';
 import {planSpecialTravel} from './military/specialTravel';
 import { applyRelationDelta, endWar, startWar, warScoreFor } from './military/war';
 import { UNIT_MAX_ART_EQUIPMENT, UNIT_MAX_INF_EQUIPMENT, UNIT_MAX_MANPOWER } from './scenario/unitCosts';
@@ -1138,6 +1139,19 @@ export function registerAllCommands(): void {
     apply(w,p){
       const plans=(p.units as number[]).map(id=>{const u=w.units.find(x=>x.id===id)!;return {u,plan:planManualWithdrawal(w,u)!};});
       for(const {u,plan} of plans){delete u.departureTick;clearSpecialTravel(u);Object.assign(u,plan);u.manualHold=true;}
+    },
+  });
+  registerCommand('seaTransportUnits',{
+    validate(w,p,issuer){return issuer==='player'?planSeaTransfer(w,p.units,p.target).reason:'badIssuer';},
+    apply(w,p){
+      const plan=planSeaTransfer(w,p.units,p.target);
+      if(plan.reason)throw new Error(plan.reason);
+      for(const entry of plan.units){
+        const u=w.units.find(x=>x.id===entry.unitId)!;
+        u.seaTransit=entry.transit;u.path=[entry.transit.origin,entry.transit.target];
+        u.segIdx=0;u.segProgress=0;u.segDays=entry.transit.durationHours/24;u.manualHold=true;
+        if(entry.transit.landing)u.org=Math.max(0,u.org-LANDING_ORG_COST);
+      }
     },
   });
   for(const [type,mode] of [['paceTravelUnits','paced'],['redeployUnits','redeploy']] as const)registerCommand(type,{

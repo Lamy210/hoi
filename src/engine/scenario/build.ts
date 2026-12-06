@@ -168,6 +168,7 @@ export function buildWorld(pack: Pack, opts: BuildOptions): WorldState {
       techDefs: structuredClone(pack.techs ?? []),
       equipmentModels: structuredClone(pack.equipmentModels ?? []),
       portCapacities:portCapacitiesFromPack(pack),
+      maritime:pack.maritime?structuredClone(pack.maritime):undefined,
       supplyEff: new Array<number>(n).fill(0),
       graphEff: new Map<number, number[]>(),
       unitSupplyFactor: new Map<number, number>(),

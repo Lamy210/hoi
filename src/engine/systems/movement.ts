@@ -6,6 +6,7 @@ import { atWar, type Unit, type WorldState } from '../core/state';
 import { getEdge } from '../map/adjacency';
 import { unitSpeedMultiplier } from '../military/unitComposition';
 import { weatherMoveMod } from './weather';
+import {advanceSeaTransit} from '../naval/seaTransfer';
 import { activeTreatyBetween, isAllied } from '../diplomacy/treaties';
 
 const KM_PER_DEG_LAT = 111.19;
@@ -152,7 +153,7 @@ export function isWithdrawing(u:Unit):boolean{
   return u.withdrawalTarget!==undefined&&u.path.length===2&&u.segIdx===0&&u.path[0]===u.loc&&u.path[1]===u.withdrawalTarget;
 }
 export function isCombatPresent(w:WorldState,u:Unit):boolean{
-  return !u.destroyed&&(u.path.length===0||awaitingHostileOccupation(w,u)||waitingForDeparture(w,u)||isWithdrawing(u)||!!w.subdayBoundary?.includes(u.id));
+  return !u.destroyed&&!u.seaTransit&&(u.path.length===0||awaitingHostileOccupation(w,u)||waitingForDeparture(w,u)||isWithdrawing(u)||!!w.subdayBoundary?.includes(u.id));
 }
 export function planOffensiveMarch(w:WorldState,u:Unit,target:number):MovementEdit|null{
   if(!Number.isInteger(target)||target<0||target>=w.prov.count||!atWar(w,u.owner,w.prov.controller[target]))return null;
@@ -168,6 +169,7 @@ const MOVEMENT_EPSILON=1e-10;
  */
 export function advanceMovementSlice(w:WorldState,u:Unit,budgetDays:number,dayTick=w.tick):{usedDays:number;combatBoundary:boolean}{
   if(!Number.isFinite(budgetDays)||budgetDays<0||budgetDays>1)throw new Error('invalid movement time budget');
+  if(u.seaTransit)return advanceSeaTransit(w,u,budgetDays);
   let remaining=budgetDays,combatBoundary=false;
   if(u.travelMode!==undefined){
     const invalid=!u.path.length||u.destroyed||u.encircled||w.wars.some(x=>x.status!=='ended'&&(x.aggressor===u.owner||x.defender===u.owner))||u.path.slice(u.segIdx).some(p=>!canEnterProvince(w,p,u.owner,false)||(u.travelMode==='redeploy'&&(w.prov.controller[p]!==u.owner||w.prov.infra[p]<REDEPLOY_MIN_INFRA)));
@@ -232,6 +234,7 @@ export function tickMovement(w:WorldState):void{
 
 /** Append a peaceful waypoint without replacing an existing committed segment. */
 export function planTravelWaypoint(w:WorldState,u:Unit,target:number):MovementEdit|null{
+  if(u.seaTransit)return null;
   if(!Number.isInteger(target)||target<0||target>=w.prov.count)return null;
   if(u.path.length===0)return planMovementEdit(w,u,target);
   if(u.segIdx<0||u.segIdx>=u.path.length-1||u.path[u.segIdx]!==u.loc||!Number.isFinite(u.segDays)||u.segDays<=0)return null;
@@ -255,6 +258,7 @@ export interface MovementEdit {
   segDays: number;
 }
 export function planMovementEdit(w: WorldState,u: Unit,target: number|null): MovementEdit|null {
+  if(u.seaTransit)return null;
   const started=u.path.length>0&&u.segProgress>0&&u.segIdx<u.path.length-1;
   const from=started?u.path[u.segIdx+1]:u.loc;
   if (target===null) {

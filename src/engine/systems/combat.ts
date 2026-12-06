@@ -327,7 +327,7 @@ function tickOccupation(w: WorldState, battles: Map<number, Sides>): void {
 
 function tickAttrition(w: WorldState, battles: Map<number, Sides>, engagedUnitIds: ReadonlySet<number>, activeBattles: ReadonlySet<number>,earlierEngaged:ReadonlySet<number>=new Set()): void {
   for (const u of w.units) {
-    if (u.destroyed) continue;
+    if (u.destroyed||u.seaTransit) continue;
     // 実戦闘=攻撃側が存在する場合のみ（防衛のみのエントリは戦闘扱いにしない）
     const contested = battles.has(u.loc) && battles.get(u.loc)!.attackers.length > 0;
     // Attackers occupying an undefended tile retain the legacy behavior.

@@ -46,7 +46,7 @@ export function GameScreen() {
   const prevArrRef = useRef<{ owner: number[]; controller: number[] } | null>(null);
   const [hoverProv, setHoverProv] = useState<number | null>(null);
   const [syncArrival,setSyncArrival]=useState(false);
-  const [specialTravel,setSpecialTravel]=useState<'normal'|'paced'|'redeploy'>('normal');
+  const [specialTravel,setSpecialTravel]=useState<'normal'|'paced'|'redeploy'|'sea'>('normal');
   const [travelPreview,setTravelPreview]=useState<{key:string;result:MovementPreview|null}|null>(null);
   const previewBusy=useRef(false);
   const [hoverPos, setHoverPos] = useState<{ x: number; y: number } | null>(null);
@@ -324,7 +324,7 @@ export function GameScreen() {
 
   const ownUnits = snap?.units.filter(u => u.owner === snap.playerCountry) ?? [];
   const chosen = ownUnits.filter(u => selectedIds.includes(u.id));
-  const canControl = chosen.length > 0 && chosen.length <= 256 && chosen.every(u => !u.encircled && !u.inBattle && !u.awaitingOccupation && !u.awaitingDailyCombat) && st.pendingCommands === 0;
+  const canControl = chosen.length > 0 && chosen.length <= 256 && chosen.every(u => !u.encircled && !u.inBattle && !u.awaitingOccupation && !u.awaitingDailyCombat && !u.seaTransport) && st.pendingCommands === 0;
   const canMove = canControl && chosen.every(u => !u.moving);
   const canWithdraw=chosen.length>0&&chosen.length<=256&&st.pendingCommands===0&&chosen.every(u=>u.canWithdraw===true);
   // The same engine-supplied intersection drives both command validation and the map preview.
@@ -474,10 +474,10 @@ export function GameScreen() {
     if (!canRedirect) { appStore.set({statusMessage: st.pendingCommands>0?(lang==='ja'?'先の命令の適用を待っています':'Waiting for earlier orders'):t(lang,'reason.unitBusy')});return; }
     if (!Number.isInteger(prov) || prov < 0 || prov >= gameMeta.provIds.length) {appStore.set({statusMessage:t(lang,'reason.badProvince')});return;}
     if(chosen.every(u=>!u.moving&&u.loc===prov)){appStore.set({statusMessage:t(lang,'reason.alreadyAtTarget')});return;}
-    if (player.atWar.includes(gameSnap.controller[prov])) { appStore.set({ statusMessage: t(lang, 'reason.useAttack') }); return; }
+    if (player.atWar.includes(gameSnap.controller[prov])&&(direct||specialMode!=='sea')) { appStore.set({ statusMessage: t(lang, 'reason.useAttack') }); return; }
     const type=hasMoving?'redirectUnits':'travelUnits',payload={units:chosen.map(u=>u.id),target:prov};
     if(direct){if(!engineClient.directTacticalOrder(type,payload))return;}
-    else if(specialMode){if(!engineClient.directTacticalOrder(specialMode==='paced'?'paceTravelUnits':'redeployUnits',payload))return;setSpecialTravel('normal');}
+    else if(specialMode){if(!engineClient.directTacticalOrder(specialMode==='paced'?'paceTravelUnits':specialMode==='sea'?'seaTransportUnits':'redeployUnits',payload))return;setSpecialTravel('normal');}
     else if(synchronized){if(!engineClient.directTacticalOrder('syncTravelUnits',payload))return;setSyncArrival(false);}
     else engineClient.command(type,payload);
     setMoveMode(false);
@@ -1056,7 +1056,7 @@ export function GameScreen() {
                     onClick={e => handleRosterUnitClick(e,u)}>
                     #{u.id} {u.customTemplateId!==undefined ? (snap.customTemplates.find(t=>t.country===u.owner&&t.templateId===u.customTemplateId&&t.revision===u.customRevision)?.name ?? (lang==='ja'?'独自師団':'Custom division')) : (lang === 'ja' ? divisionTemplate(u.templateId ?? 'standard-v1')?.nameJa : divisionTemplate(u.templateId ?? 'standard-v1')?.nameEn)}<br />
                     {u.armyId !== null && <span>{snap.armies.find(a=>a.id===u.armyId)?.name} · </span>}
-                    {u.frontId>=0&&<span>{lang==='ja'?'戦線':'Front'} #{u.frontId} · </span>}{u.manualHold&&<span>{lang==='ja'?'手動優先':'Manual hold'} · </span>}{u.travelMode&&<span>{u.travelMode==='paced'?(lang==='ja'?'同速行軍':'Formation pace'):(lang==='ja'?'再配置':'Redeploy')} · </span>}
+                    {u.frontId>=0&&<span>{lang==='ja'?'戦線':'Front'} #{u.frontId} · </span>}{u.manualHold&&<span>{lang==='ja'?'手動優先':'Manual hold'} · </span>}{u.seaTransport&&<span>{lang==='ja'?'海上輸送':'Sea transport'} · </span>}{u.travelMode&&<span>{u.travelMode==='paced'?(lang==='ja'?'同速行軍':'Formation pace'):(lang==='ja'?'再配置':'Redeploy')} · </span>}
                     {nameOf(u.loc)} ({meta.provIds[u.loc]}) — {u.withdrawalTarget!==undefined ? t(lang,'units.withdrawing',{target:nameOf(u.withdrawalTarget)}) : u.inBattle ? t(lang, 'panel.inBattle') : u.encircled ? t(lang, 'panel.encircled') : u.awaitingDailyCombat ? t(lang,'units.awaitingDailyCombat') : u.awaitingOccupation ? (lang==='ja'?'戦闘・占領待ち':'Awaiting combat / occupation') : u.departureWaitDays ? (lang==='ja'?`出発待ち ${u.departureWaitDays}日`:`Depart in ${u.departureWaitDays} days`) : u.moving ? t(lang, 'misc.movingTo', { target: nameOf(u.target) }) : t(lang, 'units.idle')}
                   </button>
                   <details className="unit-resources-details"><summary>{lang === 'ja' ? '装備・補給' : 'Equipment & supply'}</summary><DivisionResources unit={u} lang={lang}/></details>
@@ -1082,9 +1082,9 @@ export function GameScreen() {
               {chosen.length > 0 && <div className="move-controls">
                 <select data-testid="move-destination" aria-label={t(lang, 'units.destination')} value={destination} onChange={e => setDestination(e.target.value)}>
                   <option value="">{t(lang, 'units.destination')}</option>
-                  {meta.provIds.map((id, i) => (attackMode ? attackTargets.includes(i) : !player.atWar.includes(snap.controller[i])) && <option key={id} value={i}>{nameOf(i)} ({id})</option>)}
+                  {meta.provIds.map((id, i) => (attackMode ? attackTargets.includes(i) : (specialTravel==='sea'?!!meta.maritime?.ports.some(p=>p.province===i):!player.atWar.includes(snap.controller[i]))) && <option key={id} value={i}>{nameOf(i)} ({id})</option>)}
                 </select>
-                {!attackMode&&canMove&&<label>{lang==='ja'?'移動方式':'Movement mode'}<select data-testid="special-travel-mode" value={specialTravel} onChange={e=>{setSpecialTravel(e.target.value as 'normal'|'paced'|'redeploy');setSyncArrival(false);}}><option value="normal">{lang==='ja'?'通常移動':'Normal'}</option><option value="paced" disabled={chosen.length<2||chosen.some(u=>u.loc!==chosen[0]?.loc)}>{lang==='ja'?'同速行軍（同一出発州）':'Formation pace (same origin)'}</option><option value="redeploy">{lang==='ja'?'インフラ再配置（平時・組織率−20）':'Infrastructure redeploy (peace, −20 org)'}</option></select></label>}
+                {!attackMode&&canMove&&<label>{lang==='ja'?'移動方式':'Movement mode'}<select data-testid="special-travel-mode" value={specialTravel} onChange={e=>{setSpecialTravel(e.target.value as 'normal'|'paced'|'redeploy'|'sea');setSyncArrival(false);}}><option value="normal">{lang==='ja'?'通常移動':'Normal'}</option><option value="paced" disabled={chosen.length<2||chosen.some(u=>u.loc!==chosen[0]?.loc)}>{lang==='ja'?'同速行軍（同一出発州）':'Formation pace (same origin)'}</option><option value="redeploy">{lang==='ja'?'インフラ再配置（平時・組織率−20）':'Infrastructure redeploy (peace, −20 org)'}</option>{meta.maritime?.ports.length&&<option value="sea">{lang==='ja'?'港湾輸送・港湾上陸（暫定容量）':'Port transfer / landing (abstract capacity)'}</option>}</select></label>}
                 {!attackMode&&canMove&&chosen.length>1&&specialTravel==='normal'&&<label><input type="checkbox" data-testid="sync-arrival" checked={syncArrival} onChange={e=>setSyncArrival(e.target.checked)}/>{lang==='ja'?'同時到着（平時・陸路）':'Synchronize arrival (peace, land)'}</label>}
                 {attackMode ? <button className="danger" data-testid="confirm-attack" disabled={!canMove || destination === '' || !attackTargets.includes(Number(destination))} onClick={() => sendAttack(Number(destination))}>{t(lang, 'units.attack')}</button> : <button data-testid="confirm-move" disabled={!canRedirect || destination === '' || chosen.every(u => !u.moving && u.loc === Number(destination))} onClick={() => sendMove(Number(destination))}>{hasMoving?(lang==='ja'?'移動先変更':'Redirect'):t(lang,'units.move')}</button>}
               </div>}
