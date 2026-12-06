@@ -9,6 +9,7 @@ import { addAlert, atWar, effectiveSupply, type Unit, type WorldState } from '..
 import { registerSystem } from '../core/scheduler';
 import { tickMovement,isCombatPresent,isWithdrawing,safeWithdrawalDestination } from './movement';
 import { reinforceIdleUnits } from './reinforcement';
+import {recomputeSupply} from './logistics';
 import { weatherAttackMod, weatherOrgMod } from './weather';
 import { commanderMod, commanderTrait, releaseCommander } from '../military/commanders';
 import { techMods } from './research';
@@ -131,9 +132,9 @@ function gatherBattles(w: WorldState): Map<number, Sides> {
   return map;
 }
 
-function resolveBattle(w: WorldState, provIdx: number, sides: Sides, engagedUnitIds: Set<number>): void {
+function resolveBattle(w: WorldState, provIdx: number, sides: Sides, engagedUnitIds: Set<number>,duration=1,hourKey?:string,allowRetreat=true): void {
   const prov = w.prov;
-  const rng = deriveStream(w.seed, 'combat', prov.id[provIdx] + ':' + String(w.tick));
+  const rng = deriveStream(w.seed, 'combat', prov.id[provIdx] + ':' + (hourKey??String(w.tick)));
   const t = TERRAIN_DATA[prov.terrain[provIdx]];
   const byId = (a: Unit, b: Unit) => a.id - b.id;
   const attackers = sides.attackers.slice().sort(byId);
@@ -165,10 +166,10 @@ function resolveBattle(w: WorldState, provIdx: number, sides: Sides, engagedUnit
   const battleWar = frontA.length > 0 && frontD.length > 0 ? warOfPair(frontA[0].owner, w.prov.controller[provIdx]) : null;
   if (battleWar) {
     for (let i = 0; i < frontA.length; i++) {
-      addContribution(battleWar, frontA[i].owner, ((12 * ratioA) / 10) * (powersA[i] / sumA));
+      addContribution(battleWar, frontA[i].owner, ((12 * duration * ratioA) / 10) * (powersA[i] / sumA));
     }
     for (let i = 0; i < frontD.length; i++) {
-      addContribution(battleWar, frontD[i].owner, ((12 * (1 - ratioA)) / 10) * (powersD[i] / sumD));
+      addContribution(battleWar, frontD[i].owner, ((12 * duration * (1 - ratioA)) / 10) * (powersD[i] / sumD));
     }
   }
 
@@ -176,8 +177,8 @@ function resolveBattle(w: WorldState, provIdx: number, sides: Sides, engagedUnit
   // ratio, then on each engaged unit's independent defensive capacity.
   // Defense holds the province; breakthrough protects attacking divisions.
   // Both protection factors are bounded: even entrenched armies take losses.
-  const totalDmgToDef = 12 * ratioA;
-  const totalDmgToAtt = 12 * (1 - ratioA);
+  const totalDmgToDef = 12 * duration * ratioA;
+  const totalDmgToAtt = 12 * duration * (1 - ratioA);
   for (const u of frontD) {
     const capacity = unitProtectionPoints(w,u,'defense',t.def);
     const dmg = (totalDmgToDef / Math.max(1, frontD.length)) *
@@ -188,8 +189,8 @@ function resolveBattle(w: WorldState, provIdx: number, sides: Sides, engagedUnit
     u.artEquipment = Math.max(0, u.artEquipment - dmg * 1.2);
     trimUnitEquipment(w,u.id,'infantry',u.infEquipment);
     trimUnitEquipment(w,u.id,'artillery',u.artEquipment);
-    u.exp = Math.min(5, u.exp + 0.005);
-    bumpCommanderExp(w, u, 0.01);
+    u.exp = Math.min(5, u.exp + 0.005 * duration);
+    bumpCommanderExp(w, u, 0.01 * duration);
   }
   for (const u of frontA) {
     const capacity = unitProtectionPoints(w,u,'breakthrough',t.atk);
@@ -201,8 +202,8 @@ function resolveBattle(w: WorldState, provIdx: number, sides: Sides, engagedUnit
     u.artEquipment = Math.max(0, u.artEquipment - dmg * 1.2);
     trimUnitEquipment(w,u.id,'infantry',u.infEquipment);
     trimUnitEquipment(w,u.id,'artillery',u.artEquipment);
-    u.exp = Math.min(5, u.exp + 0.005);
-    bumpCommanderExp(w, u, 0.01);
+    u.exp = Math.min(5, u.exp + 0.005 * duration);
+    bumpCommanderExp(w, u, 0.01 * duration);
   }
 
   // 崩壊チェック（戦力枯渇）
@@ -213,7 +214,8 @@ function resolveBattle(w: WorldState, provIdx: number, sides: Sides, engagedUnit
     }
   }
 
-  // 撤退判定（org < 20%）
+  // 撤退判定（org < 20%）。時間パルスでは日次境界まで敗走を延期する。
+  if(!allowRetreat)return;
   for (const u of [...frontA, ...frontD]) {
     if (u.destroyed || u.encircled) continue;
     if (u.org < RETREAT_ORG && !isWithdrawing(u)) {
@@ -311,7 +313,7 @@ function tickOccupation(w: WorldState, battles: Map<number, Sides>): void {
   }
 }
 
-function tickAttrition(w: WorldState, battles: Map<number, Sides>, engagedUnitIds: ReadonlySet<number>, activeBattles: ReadonlySet<number>): void {
+function tickAttrition(w: WorldState, battles: Map<number, Sides>, engagedUnitIds: ReadonlySet<number>, activeBattles: ReadonlySet<number>,earlierEngaged:ReadonlySet<number>=new Set()): void {
   for (const u of w.units) {
     if (u.destroyed) continue;
     // 実戦闘=攻撃側が存在する場合のみ（防衛のみのエントリは戦闘扱いにしない）
@@ -319,7 +321,7 @@ function tickAttrition(w: WorldState, battles: Map<number, Sides>, engagedUnitId
     // Attackers occupying an undefended tile retain the legacy behavior.
     // During an actual fight, only selected frontline divisions are engaged:
     // co-located reserves can recover organization without moving.
-    const inBattle = contested && (!activeBattles.has(u.loc) || engagedUnitIds.has(u.id));
+    const inBattle = earlierEngaged.has(u.id)||(contested && (!activeBattles.has(u.loc) || engagedUnitIds.has(u.id)));
     // 補給途絶による包囲判定（phase2-fronts-logistics）: eff≈0かつ周囲に自領なし→包囲
     if (!u.encircled && !inBattle) {
       const eff = effectiveSupply(w, u);
@@ -350,7 +352,7 @@ function tickAttrition(w: WorldState, battles: Map<number, Sides>, engagedUnitId
       // 補充は日次の組織回復・損耗処理後に優先度順で適用する。
     }
   }
-  reinforceIdleUnits(w,new Set([...battles].filter(([,s])=>s.attackers.length>0).map(([p])=>p)),engagedUnitIds);
+  reinforceIdleUnits(w,new Set([...battles].filter(([,s])=>s.attackers.length>0).map(([p])=>p)),engagedUnitIds,earlierEngaged);
   // 破壊済みユニットの除去（ID順維持 → 決定論）
   for (let i = w.units.length - 1; i >= 0; i--) {
     if (w.units[i].destroyed) {
@@ -360,6 +362,54 @@ function tickAttrition(w: WorldState, battles: Map<number, Sides>, engagedUnitId
       w.units.splice(i, 1);
     }
   }
+}
+
+/** Keep start/end alerts and the authoritative current battle set in sync. */
+function syncBattlePresence(w:WorldState,battles:Map<number,Sides>):Set<number>{
+  // 戦闘開始/終了アラート
+  const nowActive = new Set<number>();
+  for (const [prov, s] of battles) {
+    if (s.attackers.length > 0 && s.defenders.length > 0) nowActive.add(prov);
+  }
+  for (const prov of nowActive) {
+    if (!w.runtime.activeBattles.has(prov)) {
+      addAlert(w, {
+        kind: 'battleStarted', priority: 6, msgKey: 'alert.battleStarted',
+        params: { province: w.prov.nameJa[prov] || w.prov.nameEn[prov] },
+        province: prov,
+      });
+    }
+  }
+  for (const prov of w.runtime.activeBattles) {
+    if (!nowActive.has(prov)) {
+      addAlert(w, {
+        kind: 'battleEnded', priority: 3, msgKey: 'alert.battleEnded',
+        params: { province: w.prov.nameJa[prov] || w.prov.nameEn[prov] },
+        province: prov,
+      });
+    }
+  }
+  w.runtime.activeBattles = nowActive;
+
+  return nowActive;
+}
+/** Resolve one committed hour, without daily occupation, forced retreat,
+ * stock replenishment, encirclement attrition or readiness growth.
+ */
+export function resolveHourlyCombat(w:WorldState):void{
+  const hour=w.hourOfDay??0;
+  if(hour<1||hour>23||!Number.isInteger(hour))throw new Error('invalid hourly combat boundary');
+  const battles=gatherBattles(w),active=syncBattlePresence(w,battles);
+  if(!active.size)return;
+  // Recompute derived supply for a contested hour; do not depend on a
+  // previous snapshot's unit capacity allocation after moving or loading.
+  recomputeSupply(w);
+  const engaged=new Set(w.subdayEngaged??[]);
+  const key='hour:'+w.tick+':'+hour;
+  for(const p of [...active].sort((a,b)=>a-b))resolveBattle(w,p,battles.get(p)!,engaged,1/24,key,false);
+  w.subdayEngaged=[...engaged].sort((a,b)=>a-b);
+  // A destroyed front division cannot remain an active battle participant.
+  syncBattlePresence(w,gatherBattles(w));
 }
 
 export function registerCombatSystems(): void {
@@ -374,41 +424,21 @@ export function registerCombatSystems(): void {
       // 1) 移動進行 → 到着ユニットが戦闘/占領の対象になる
       tickMovement(w);
       const battles = gatherBattles(w);
-      // 戦闘開始/終了アラート
-      const nowActive = new Set<number>();
-      for (const [prov, s] of battles) {
-        if (s.attackers.length > 0 && s.defenders.length > 0) nowActive.add(prov);
-      }
-      for (const prov of nowActive) {
-        if (!w.runtime.activeBattles.has(prov)) {
-          addAlert(w, {
-            kind: 'battleStarted', priority: 6, msgKey: 'alert.battleStarted',
-            params: { province: w.prov.nameJa[prov] || w.prov.nameEn[prov] },
-            province: prov,
-          });
-        }
-      }
-      for (const prov of w.runtime.activeBattles) {
-        if (!nowActive.has(prov)) {
-          addAlert(w, {
-            kind: 'battleEnded', priority: 3, msgKey: 'alert.battleEnded',
-            params: { province: w.prov.nameJa[prov] || w.prov.nameEn[prov] },
-            province: prov,
-          });
-        }
-      }
-      w.runtime.activeBattles = nowActive;
+      const nowActive=syncBattlePresence(w,battles);
       // 2) 戦闘解決（ID順・決定論）
       const provKeys = [...nowActive].sort((a, b) => a - b);
       const engagedUnitIds=new Set<number>();
+      const hours=w.hourOfDay??0;
+      const remaining=(24-hours)/24;
+      const earlierEngaged=new Set(w.subdayEngaged??[]);
       for (const prov of provKeys) {
         const s = battles.get(prov);
         if (s && s.attackers.length > 0 && s.defenders.length > 0)
-          resolveBattle(w, prov, s, engagedUnitIds);
+          resolveBattle(w, prov, s, engagedUnitIds,remaining,hours?'hour:'+String(w.tick-1)+':'+String(hours+1)+'-24':undefined);
       }
       // 3) 占領タイマ → 4) 損耗・回復 → 5) 破壊済み除去 → 6) 併合判定（phase2-fronts-logistics）
       tickOccupation(w, battles);
-      tickAttrition(w, battles, engagedUnitIds, nowActive);
+      tickAttrition(w, battles, engagedUnitIds, nowActive,earlierEngaged);
       for(const id of w.subdayTravelled??[])travelling.add(id);
       for(const u of w.units)if(initialLocations.get(u.id)!==u.loc)travelling.add(u.id);
       advanceBattlePreparedness(w,travelling,nowActive);

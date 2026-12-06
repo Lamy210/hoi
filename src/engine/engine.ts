@@ -15,7 +15,7 @@ import { buildWorld, WorldBuildError } from './scenario/build';
 import { serializeWorld, deserializeWorld } from './save/serialize';
 import { scenarioFingerprint } from './scenario/loader';
 import { buildUiMeta, buildUiSnapshot, type UiMeta, type UiSnapshot } from './ui';
-import { ORG_REGEN_BASE, unitCombatTrace, type PowerContrib } from './systems/combat';
+import { ORG_REGEN_BASE, unitCombatTrace,resolveHourlyCombat, type PowerContrib } from './systems/combat';
 import { SUPPLY_RADIUS_KM, dijkstraFrom } from './systems/logistics';
 import { registerEventsSystem } from './systems/events';
 import { relationContributors } from './diplomacy/treaties';
@@ -94,7 +94,7 @@ export function createEngine(inputPack: Pack, opts: CreateEngineOptions): Engine
     world.tick++;
     // 3) 日次・週次・月次システム（各システムが自分のoffset判定を行う）
     withDailyLabor(world,()=>runDailySystems(world));
-    world.hourOfDay=0;world.subdayTravelled=[];world.subdayBoundary=[];
+    world.hourOfDay=0;world.subdayTravelled=[];world.subdayBoundary=[];world.subdayEngaged=[];
     // Reconcile after laws and events, before monthly anchors.
     capManpowerPools(world);
     runWeeklySystems(world);
@@ -106,6 +106,7 @@ export function createEngine(inputPack: Pack, opts: CreateEngineOptions): Engine
     if(hour===23){executeTick();return;}
     world.hourOfDay=hour+1;
     tickSubdayMovement(world,1/24,world.tick+1);
+    resolveHourlyCombat(world);
   }
   const atomicTicks = opts.atomicTicks === true;
   const engine: Engine = {

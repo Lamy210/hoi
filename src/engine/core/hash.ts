@@ -43,6 +43,8 @@ export function hashWorld(w: WorldState, legacy = false, includeHierarchy = true
       h=mixInt(h,ids.length);for(const id of ids)h=mixFloat(h,id);
     }
   }
+  if(w.hourOfDay&&w.subdayEngaged?.length){h=mixStr(h,'hourly-engaged');h=mixInt(h,w.subdayEngaged.length);for(const id of w.subdayEngaged)h=mixFloat(h,id);}
+  if(w.runtime.activeBattles.size){h=mixStr(h,'active-battles');h=mixInt(h,w.runtime.activeBattles.size);for(const p of [...w.runtime.activeBattles].sort((a,b)=>a-b))h=mixInt(h,p);}
   h = mixInt(h, w.epochDays);
   h = mixInt(h, w.daysPerMonth);
 
