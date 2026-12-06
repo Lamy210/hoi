@@ -65,6 +65,7 @@ jobs:
       - run: npx openspec validate continuous-offensive-march --strict
       - run: npx openspec validate synchronized-land-arrival --strict
       - run: npx openspec validate timed-manual-withdrawal --strict
+      - run: npx openspec validate subdaily-movement-clock --strict
       - run: npx openspec validate save-session-recovery --strict
       - run: npx openspec validate division-training-production --strict
       - run: npx openspec validate formation-operation-scope-preview --strict

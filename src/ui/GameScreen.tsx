@@ -281,7 +281,7 @@ export function GameScreen() {
     const moving:UiUnit[]=[];
     for (const u of snap.units) {
       if (u.owner !== snap.playerCountry && !snap.countries[snap.playerCountry].atWar.includes(u.owner)) continue;
-      if(u.moving&&!u.departureWaitDays&&!u.awaitingOccupation&&!u.inBattle&&!u.encircled&&u.nextProvince>=0&&Number.isFinite(u.segmentDays)&&u.segmentDays>0){moving.push(u);continue;}
+      if(u.moving&&!u.departureWaitDays&&!u.awaitingDailyCombat&&!u.awaitingOccupation&&!u.inBattle&&!u.encircled&&u.nextProvince>=0&&Number.isFinite(u.segmentDays)&&u.segmentDays>0){moving.push(u);continue;}
       const list = byProvince.get(u.loc) ?? [];
       list.push(u);
       byProvince.set(u.loc, list);
@@ -297,7 +297,7 @@ export function GameScreen() {
       province:u.loc,provinceId:meta.provIds[u.loc],count:u.owner===snap.playerCountry?1:0,hostileCount:u.owner===snap.playerCountry?0:1,
       battle:false,label:'#'+u.id+' — '+(lang==='ja'?meta.provNameJa[u.loc]:meta.provNameEn[u.loc])+' → '+(lang==='ja'?meta.provNameJa[u.nextProvince]:meta.provNameEn[u.nextProvince]),
       selected:selected.has(u.id),ownedUnitIds:u.owner===snap.playerCountry?[u.id]:[],moving:true,motion:{unitId:u.id,nextProvince:u.nextProvince,progress:u.segmentProgress,days:u.segmentDays},
-    }))), snap.units.filter(u => u.owner === snap.playerCountry && selected.has(u.id) && u.moving).map(u => u.route),{tick:snap.tick,speed:st.speed});
+    }))), snap.units.filter(u => u.owner === snap.playerCountry && selected.has(u.id) && u.moving).map(u => u.route),{tick:snap.tick*24+(snap.hourOfDay??0),speed:st.speed});
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [mapReady, snap, meta, st.selection, lang, st.speed]);
 
@@ -322,7 +322,7 @@ export function GameScreen() {
 
   const ownUnits = snap?.units.filter(u => u.owner === snap.playerCountry) ?? [];
   const chosen = ownUnits.filter(u => selectedIds.includes(u.id));
-  const canControl = chosen.length > 0 && chosen.length <= 256 && chosen.every(u => !u.encircled && !u.inBattle && !u.awaitingOccupation) && st.pendingCommands === 0;
+  const canControl = chosen.length > 0 && chosen.length <= 256 && chosen.every(u => !u.encircled && !u.inBattle && !u.awaitingOccupation && !u.awaitingDailyCombat) && st.pendingCommands === 0;
   const canMove = canControl && chosen.every(u => !u.moving);
   const canWithdraw=chosen.length>0&&chosen.length<=256&&st.pendingCommands===0&&chosen.every(u=>u.canWithdraw===true);
   // The same engine-supplied intersection drives both command validation and the map preview.
@@ -334,7 +334,7 @@ export function GameScreen() {
 
   const previewTarget=destination!==''?Number(destination):hoverProv;
   const previewIds=chosen.map(u=>u.id).join(',');
-  const previewTick=snap?(st.speed===0?snap.tick:Math.floor(snap.tick/4)):0;
+  const previewTick=snap?(st.speed===0?snap.tick*24+(snap.hourOfDay??0):Math.floor(snap.tick/4)*24):0;
   const synchronized=syncArrival&&destination!==''&&!attackMode&&canMove&&chosen.length>1;
   const previewKey=previewIds+'|'+previewTarget+'|'+previewTick+'|'+st.speed+'|'+synchronized;
   const previewEnabled=mapReady&&!!snap&&!!previewIds&&previewTarget!==null&&!st.panel&&!st.pendingCommands&&!marqueeMode&&!frontDraft&&frontTargetId===null;
@@ -536,7 +536,7 @@ export function GameScreen() {
       return;
     }
     if (marker) {
-      const ids = movingMarker?ownUnits.filter(u=>u.id===Number(movingMarker.dataset.movingUnitId)).map(u=>u.id):ownUnits.filter(u => u.loc === prov && !(u.moving&&!u.departureWaitDays&&!u.awaitingOccupation&&!u.inBattle&&!u.encircled&&u.nextProvince>=0&&Number.isFinite(u.segmentDays)&&u.segmentDays>0)).map(u => u.id);
+      const ids = movingMarker?ownUnits.filter(u=>u.id===Number(movingMarker.dataset.movingUnitId)).map(u=>u.id):ownUnits.filter(u => u.loc === prov && !(u.moving&&!u.departureWaitDays&&!u.awaitingDailyCombat&&!u.awaitingOccupation&&!u.inBattle&&!u.encircled&&u.nextProvince>=0&&Number.isFinite(u.segmentDays)&&u.segmentDays>0)).map(u => u.id);
       if (!ids.length) { appStore.set({ selection: { prov, unitId: null, country: null }, trace: null }); return; }
       const mode:SelectionMergeMode=e.altKey?'remove':e.ctrlKey||e.metaKey?'toggle':e.shiftKey?'add':'replace';
       const next=mergeDivisionSelection(selectedIds,ids,ownUnits.map(u=>u.id),mode);
@@ -792,6 +792,7 @@ export function GameScreen() {
         <span className="color-dot" style={{ background: player.color }} />
         <span className="stat"><b>{lang === 'ja' ? player.nameJa : player.nameEn}</b></span>
         <span className="date" data-testid="date">{snap.dateStr}</span>
+        <span className="muted" data-testid="game-hour">{String(snap.hourOfDay??0).padStart(2,'0')}:00</span>
         {speedButtons.map((b) => (
           <button
             key={b.v}
@@ -803,6 +804,7 @@ export function GameScreen() {
           </button>
         ))}
         {st.perfWarn && <span className="muted">{t(lang, 'misc.tickPerfWarn')}</span>}
+        <button data-testid="btn-step-hour" title={t(lang,'game.stepHourHint')} onClick={()=>engineClient.stepHour(appStore.get().lastAlertId)} disabled={st.speed!==0}>{t(lang,'game.stepHour')}</button>
         <button data-testid="btn-step-day" onClick={() => engineClient.step(1, appStore.get().lastAlertId)} disabled={st.speed !== 0}>{t(lang, 'game.stepDay')}</button>
         <span style={{ flex: 1 }} />
         <span className="stat">{t(lang, 'game.manpower')}: <b data-testid="manpower">{Math.floor(player.manpowerPool).toLocaleString()}</b></span>
@@ -1049,7 +1051,7 @@ export function GameScreen() {
                     #{u.id} {u.customTemplateId!==undefined ? (snap.customTemplates.find(t=>t.country===u.owner&&t.templateId===u.customTemplateId&&t.revision===u.customRevision)?.name ?? (lang==='ja'?'独自師団':'Custom division')) : (lang === 'ja' ? divisionTemplate(u.templateId ?? 'standard-v1')?.nameJa : divisionTemplate(u.templateId ?? 'standard-v1')?.nameEn)}<br />
                     {u.armyId !== null && <span>{snap.armies.find(a=>a.id===u.armyId)?.name} · </span>}
                     {u.frontId>=0&&<span>{lang==='ja'?'戦線':'Front'} #{u.frontId} · </span>}{u.manualHold&&<span>{lang==='ja'?'手動優先':'Manual hold'} · </span>}
-                    {nameOf(u.loc)} ({meta.provIds[u.loc]}) — {u.withdrawalTarget!==undefined ? t(lang,'units.withdrawing',{target:nameOf(u.withdrawalTarget)}) : u.inBattle ? t(lang, 'panel.inBattle') : u.encircled ? t(lang, 'panel.encircled') : u.awaitingOccupation ? (lang==='ja'?'戦闘・占領待ち':'Awaiting combat / occupation') : u.departureWaitDays ? (lang==='ja'?`出発待ち ${u.departureWaitDays}日`:`Depart in ${u.departureWaitDays} days`) : u.moving ? t(lang, 'misc.movingTo', { target: nameOf(u.target) }) : t(lang, 'units.idle')}
+                    {nameOf(u.loc)} ({meta.provIds[u.loc]}) — {u.withdrawalTarget!==undefined ? t(lang,'units.withdrawing',{target:nameOf(u.withdrawalTarget)}) : u.inBattle ? t(lang, 'panel.inBattle') : u.encircled ? t(lang, 'panel.encircled') : u.awaitingDailyCombat ? t(lang,'units.awaitingDailyCombat') : u.awaitingOccupation ? (lang==='ja'?'戦闘・占領待ち':'Awaiting combat / occupation') : u.departureWaitDays ? (lang==='ja'?`出発待ち ${u.departureWaitDays}日`:`Depart in ${u.departureWaitDays} days`) : u.moving ? t(lang, 'misc.movingTo', { target: nameOf(u.target) }) : t(lang, 'units.idle')}
                   </button>
                   <details className="unit-resources-details"><summary>{lang === 'ja' ? '装備・補給' : 'Equipment & supply'}</summary><DivisionResources unit={u} lang={lang}/></details>
                 </div>)}

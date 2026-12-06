@@ -65,6 +65,20 @@ describe('EngineClient step acknowledgement',()=>{
       expect(worker.messages.filter(m=>m.type==='applyTacticalOrders')).toHaveLength(1);
     }finally{client.dispose();}
   });
+  it('uses the same in-flight barrier for hourly movement',async()=>{
+    const pack=await loadTestPack(),engine=createEngine(pack,opts),client=new EngineClient();
+    try{
+      await client.startGame(pack,opts);
+      const worker=fake.FakeWorker.latest;
+      expect(client.stepHour(0)).toBe(true);
+      expect(worker.messages.at(-1)).toEqual({type:'stepHour',sinceAlertId:0});
+      expect(client.stepHour(0)).toBe(false);expect(client.step(1,0)).toBe(false);
+      engine.stepHour();
+      worker.emit({type:'snapshot',snap:engine.getUiSnapshot(0),stepComplete:true,completedTicks:0,appliedPlayerCommands:0});
+      expect(appStore.get().snap).toMatchObject({tick:0,hourOfDay:1});
+      expect(client.stepHour(0)).toBe(true);
+    }finally{client.dispose();}
+  });
   it('does not release an in-flight step on independent snapshot and acknowledges only consumed orders',async()=>{
     const pack=await loadTestPack(),engine=createEngine(pack,opts),client=new EngineClient();
     try{

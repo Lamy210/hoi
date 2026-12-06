@@ -288,6 +288,12 @@ export class EngineClient {
     catch(error){this.stepping=false;appStore.set({statusMessage:String(error),speed:0});return false;}
   }
 
+  stepHour(sinceAlertId:number):boolean{
+    if(!this.worker||this.loading||this.stepping||appStore.get().speed!==0)return false;
+    this.stepping=true;
+    try{this.send({type:'stepHour',sinceAlertId});return true;}
+    catch(error){this.stepping=false;appStore.set({speed:0,statusMessage:String(error)});return false;}
+  }
   step(ticks = 1, sinceAlertId: number): boolean {
     if (!this.worker || this.loading || this.stepping) return false;
     this.stepping = true;

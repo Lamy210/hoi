@@ -370,7 +370,7 @@ export function registerCombatSystems(): void {
       // Capture the locations before path movement: both travel and retreat
       // invalidate prepared defenses at the end of this combat day.
       const initialLocations = new Map(w.units.filter(u=>!u.destroyed).map(u=>[u.id,u.loc]));
-      const travelling=new Set(w.units.filter(u=>!u.destroyed&&u.path.length>0).map(u=>u.id));
+      const travelling=new Set([...(w.subdayTravelled??[]),...w.units.filter(u=>!u.destroyed&&u.path.length>0).map(u=>u.id)]);
       // 1) 移動進行 → 到着ユニットが戦闘/占領の対象になる
       tickMovement(w);
       const battles = gatherBattles(w);
@@ -409,6 +409,7 @@ export function registerCombatSystems(): void {
       // 3) 占領タイマ → 4) 損耗・回復 → 5) 破壊済み除去 → 6) 併合判定（phase2-fronts-logistics）
       tickOccupation(w, battles);
       tickAttrition(w, battles, engagedUnitIds, nowActive);
+      for(const id of w.subdayTravelled??[])travelling.add(id);
       for(const u of w.units)if(initialLocations.get(u.id)!==u.loc)travelling.add(u.id);
       advanceBattlePreparedness(w,travelling,nowActive);
       for (const c of checkAnnexation(w)) {

@@ -7,6 +7,7 @@ import { isCurrentRuleset } from './core/ruleset';
 import { capManpowerPools } from './systems/population';
 import { withDailyLabor } from './systems/labor';
 import { runAtomicTick } from './core/tickTransaction';
+import {tickSubdayMovement} from './systems/movement';
 import { daysFromCivil, civilFromDays } from './clock/date';
 import { monthlyOffset, registerSystem, runDailySystems, runMonthlySystems, runWeeklySystems } from './core/scheduler';
 import { registerAllSystems } from './systems';
@@ -55,6 +56,8 @@ export interface Engine {
   readonly pack: Pack;
   readonly world: WorldState;
   stepTick(): void;
+  /** Advance one committed game hour; ordinary daily systems run only at midnight. */
+  stepHour():void;
   queuePlayerCommand(seq: number, cmdType: string, p: Record<string, unknown>): void;
   getUiSnapshot(sinceAlertId: number): UiSnapshot;
   getUiMeta(): UiMeta;
@@ -89,6 +92,7 @@ export function createEngine(inputPack: Pack, opts: CreateEngineOptions): Engine
     world.tick++;
     // 3) 日次・週次・月次システム（各システムが自分のoffset判定を行う）
     withDailyLabor(world,()=>runDailySystems(world));
+    world.hourOfDay=0;world.subdayTravelled=[];world.subdayBoundary=[];
     // Reconcile after laws and events, before monthly anchors.
     capManpowerPools(world);
     runWeeklySystems(world);
@@ -103,6 +107,16 @@ export function createEngine(inputPack: Pack, opts: CreateEngineOptions): Engine
       if (!isCurrentRuleset(world.runtime.rulesetVersion)) throw new Error('world ruleset does not match engine');
       if (atomicTicks) runAtomicTick(world, executeTick);
       else executeTick();
+    },
+    stepHour(){
+      if(!isCurrentRuleset(world.runtime.rulesetVersion))throw new Error('world ruleset does not match engine');
+      const run=()=>{
+        const hour=world.hourOfDay??0;
+        if(hour===23){executeTick();return;}
+        world.hourOfDay=hour+1;
+        tickSubdayMovement(world,1/24,world.tick+1);
+      };
+      if(atomicTicks)runAtomicTick(world,run);else run();
     },
     queuePlayerCommand(seq, cmdType, p) {
       world.runtime.commandsSinceLastTick.push({ issuer: 'player', seq, type: cmdType, p });

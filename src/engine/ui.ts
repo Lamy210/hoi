@@ -133,6 +133,7 @@ export interface UiUnit {
   loc: number;
   moving: boolean;
   awaitingOccupation?: boolean;
+  awaitingDailyCombat?:boolean;
   departureWaitDays?:number;
   withdrawalTarget?:number;
   canWithdraw?:boolean;
@@ -186,6 +187,7 @@ export interface UiTreaty {
 
 export interface UiSnapshot {
   tick: number;
+  hourOfDay?:number;
   dateStr: string;
   playerCountry: number;
   difficulty: number;
@@ -361,6 +363,7 @@ export function buildUiSnapshot(w: WorldState, sinceAlertId: number): UiSnapshot
       loc: u.loc,
       moving: u.path.length > 0,
       awaitingOccupation:awaitingHostileOccupation(w,u),
+      awaitingDailyCombat:!!w.subdayBoundary?.includes(u.id),
       departureWaitDays:waitingForDeparture(w,u)?Math.max(0,(u.departureTick??w.tick)-w.tick):0,
       withdrawalTarget:u.withdrawalTarget,
       canWithdraw:u.owner===w.playerCountry&&!!planManualWithdrawal(w,u),
@@ -442,6 +445,7 @@ export function buildUiSnapshot(w: WorldState, sinceAlertId: number): UiSnapshot
   const alerts = w.runtime.alerts.filter((a) => a.id > sinceAlertId);
   return {
     tick: w.tick,
+    hourOfDay:w.hourOfDay??0,
     dateStr: formatDate(w.epochDays + w.tick),
     playerCountry: w.playerCountry,
     difficulty: w.difficulty,
