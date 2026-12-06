@@ -202,6 +202,7 @@ export interface WorldState {
   hourOfDay?:number;
   subdayTravelled?:number[];
   subdayBoundary?:number[];
+  subdayEngaged?:number[]; // already engaged today; no daily replenishment
   epochDays: number; // epochのdaysFromCivil値
   daysPerMonth: number;
 
