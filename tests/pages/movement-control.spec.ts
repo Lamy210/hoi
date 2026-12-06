@@ -85,3 +85,23 @@ test('師団を選択して地図の右クリックだけで移動を指示で�
   await expect(page.getByTestId('pending-orders')).toHaveCount(0);
   await expect(page.getByTestId('date')).toHaveText(date);
 });
+
+test('自動速度1で日内時刻が進み停止後は維持される',async({page})=>{
+  await page.goto('/hoi/');
+  await page.getByTestId('btn-new-game').click();
+  await page.getByTestId('btn-to-country').click();
+  await page.getByTestId('country-JPN').click();
+  await page.getByTestId('btn-start').click();
+  await expect(page.getByTestId('game-hour')).toHaveText('00:00');
+  await page.getByTestId('speed-1').click();
+  await expect(page.getByTestId('game-hour')).not.toHaveText('00:00');
+  await page.getByTestId('speed-0').click();
+  await expect(page.getByTestId('speed-0')).toHaveClass(/active/);
+  // A previously submitted batch may complete after pause. Wait for a stable
+  // clock rather than requiring cancellation of an already committed request.
+  await expect.poll(async()=>{
+    const before=await page.getByTestId('game-hour').innerText();
+    await new Promise(resolve=>setTimeout(resolve,300));
+    return before===await page.getByTestId('game-hour').innerText();
+  }).toBe(true);
+});

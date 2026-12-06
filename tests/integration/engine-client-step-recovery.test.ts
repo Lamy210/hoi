@@ -76,7 +76,10 @@ describe('EngineClient step acknowledgement',()=>{
       engine.stepHour();
       worker.emit({type:'snapshot',snap:engine.getUiSnapshot(0),stepComplete:true,completedTicks:0,appliedPlayerCommands:0});
       expect(appStore.get().snap).toMatchObject({tick:0,hourOfDay:1});
-      expect(client.stepHour(0)).toBe(true);
+      appStore.set({speed:4});
+      expect(client.stepHours(16,0)).toBe(true);
+      expect(worker.messages.at(-1)).toEqual({type:'stepHours',hours:16,sinceAlertId:0});
+      expect(client.stepHours(16,0)).toBe(false);
     }finally{client.dispose();}
   });
   it('does not release an in-flight step on independent snapshot and acknowledges only consumed orders',async()=>{
