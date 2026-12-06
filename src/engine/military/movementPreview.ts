@@ -1,24 +1,28 @@
 import {validateCommandPreview} from '../core/command';
 import {atWar,type Unit,type WorldState} from '../core/state';
 import {formatDate} from '../clock/date';
-import {canEnterProvince,findPath,planMovementEdit,segmentDays,type MovementEdit} from '../systems/movement';
+import {canEnterProvince,findPath,planMovementEdit,segmentDays,isPeacefulMovementEdge,type MovementEdit} from '../systems/movement';
 
 export interface MovementEstimate {unitId:number;route:number[];days:number;arrivalDate:string}
 export type MovementPreview = {tick:number;target:number;kind:'travelUnits'|'redirectUnits'|'attackUnits';reason:string|null;units:MovementEstimate[]};
 
-/** Daily movement discards unused fractional days at every edge. */
+/** Daily adapter rounds continuous peaceful runs, isolating hostile edges at combat boundaries. */
 export function estimateMovementDays(w:WorldState,u:Unit,plan:MovementEdit):number|null{
-  let total=0;
+  let total=0,peacefulRun=0,hasPeaceful=false;
+  const rounded=(n:number)=>Math.max(1,Math.ceil(n-1e-10));
+  const flush=()=>{if(hasPeaceful){total+=rounded(peacefulRun);peacefulRun=0;hasPeaceful=false;}};
   for(let i=plan.segIdx;i<plan.path.length-1;i++){
     const from=plan.path[i],to=plan.path[i+1];
     if(!canEnterProvince(w,to,u.owner,true))return null;
     const duration=i===plan.segIdx?plan.segDays:segmentDays(w,from,to,u);
     const remaining=duration-(i===plan.segIdx?plan.segProgress:0);
     if(!Number.isFinite(remaining)||duration<=0)return null;
-    total+=Math.max(1,Math.ceil(remaining));
+    if(isPeacefulMovementEdge(w,u.owner,from,to)){peacefulRun+=Math.max(0,remaining);hasPeaceful=true;}
+    else{flush();total+=rounded(remaining);}
     if(!Number.isSafeInteger(total))return null;
   }
-  return total;
+  flush();
+  return Number.isSafeInteger(total)?total:null;
 }
 /** Estimate the remaining committed route without modifying state or promising combat success. */
 export function activeMovementEstimate(w:WorldState,u:Unit):{days:number;arrivalDate:string}|null{
