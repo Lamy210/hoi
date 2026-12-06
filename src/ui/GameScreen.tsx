@@ -5,6 +5,7 @@ import { useApp } from './App';
 import { appStore } from './store';
 import { t,catalogs } from './i18n';
 import type {MovementPreview} from '../engine/military/movementPreview';
+import {hourlyEtaRange} from './movementEtaText';
 import { engineClient, loadGeometry, loadDecoration } from './engineClient';
 import { startPacer, stopPacer } from './pacer';
 import { ArmyManagement, DivisionResources } from './ArmyManagement';
@@ -334,7 +335,7 @@ export function GameScreen() {
 
   const previewTarget=destination!==''?Number(destination):hoverProv;
   const previewIds=chosen.map(u=>u.id).join(',');
-  const previewTick=snap?(st.speed===0?snap.tick*24+(snap.hourOfDay??0):Math.floor(snap.tick/4)*24):0;
+  const previewTick=snap?(st.speed===0?snap.tick*24+(snap.hourOfDay??0):Math.floor((snap.tick*24+(snap.hourOfDay??0))/4)*4):0;
   const synchronized=syncArrival&&destination!==''&&!attackMode&&canMove&&chosen.length>1;
   const previewKey=previewIds+'|'+previewTarget+'|'+previewTick+'|'+st.speed+'|'+synchronized;
   const previewEnabled=mapReady&&!!snap&&!!previewIds&&previewTarget!==null&&!st.panel&&!st.pendingCommands&&!marqueeMode&&!frontDraft&&frontTargetId===null;
@@ -360,6 +361,8 @@ export function GameScreen() {
   },[mapReady,shownPreview]);
   function previewText(result:MovementPreview):string{
     if(result.reason){const key='reason.'+result.reason;return Object.prototype.hasOwnProperty.call(catalogs[lang],key)?t(lang,key):t(lang,'reason.unknown')+' ('+result.reason+')';}
+    const hourly=hourlyEtaRange(result.units,lang);
+    if(hourly)return lang==='ja'?`${(result.kind==='attackUnits'||result.kind==='attackMarchUnits')?'敵州への到達':'移動'}予定：約${hourly.range} · 全師団 ${hourly.latest}`:`${(result.kind==='attackUnits'||result.kind==='attackMarchUnits')?'Hostile province arrival':'Travel'}: ~${hourly.range} · all by ${hourly.latest}`;
     const days=result.units.map(u=>u.days),min=Math.min(...days),max=Math.max(...days);
     const range=min===max?String(min):min+'–'+max;
     const latest=result.units.reduce((a,b)=>a.days>=b.days?a:b);
@@ -1071,7 +1074,7 @@ export function GameScreen() {
               {chosen.length > 0 && canMove && attackTargets.length === 0 && <div className="muted">{t(lang, 'units.attackInvalid')}</div>}
               {moveMode && <div role="status" data-testid="move-hint">{t(lang, 'units.destinationHint')}</div>}
               {chosen.length > 0 && !canControl && <div className="muted">{t(lang, 'units.busy')}</div>}
-              {hasMoving&&<div className="muted" data-testid="selected-movement-eta">{(()=>{const moving=chosen.filter(u=>u.moving),known=moving.flatMap(u=>u.movementEta?[u.movementEta]:[]);if(!known.length)return lang==='ja'?'移動中：到着予定を予測できません':'Moving: ETA unavailable';const min=Math.min(...known.map(u=>u.days)),max=Math.max(...known.map(u=>u.days)),range=min===max?String(min):min+'–'+max;const latest=known.reduce((a,b)=>a.days>=b.days?a:b);return lang==='ja'?`移動中 ${moving.length}師団 · 残り約${range}日 · 最終予定 ${latest.arrivalDate}${known.length<moving.length?`（${moving.length-known.length}師団は不明）`:''}`:`${moving.length} moving · ~${range} days · latest ${latest.arrivalDate}${known.length<moving.length?` (${moving.length-known.length} unknown)`:''}`;})()}</div>}
+              {hasMoving&&<div className="muted" data-testid="selected-movement-eta">{(()=>{const moving=chosen.filter(u=>u.moving),known=moving.flatMap(u=>u.movementEta?[u.movementEta]:[]);if(!known.length)return lang==='ja'?'移動中：到着予定を予測できません':'Moving: ETA unavailable';const hourly=hourlyEtaRange(known,lang);if(hourly)return lang==='ja'?`移動中 ${moving.length}師団 · 残り約${hourly.range} · 最終予定 ${hourly.latest}${known.length<moving.length?`（${moving.length-known.length}師団は不明）`:''}`:`${moving.length} moving · ~${hourly.range} · latest ${hourly.latest}${known.length<moving.length?` (${moving.length-known.length} unknown)`:''}`;const min=Math.min(...known.map(u=>u.days)),max=Math.max(...known.map(u=>u.days)),range=min===max?String(min):min+'–'+max;const latest=known.reduce((a,b)=>a.days>=b.days?a:b);return lang==='ja'?`移動中 ${moving.length}師団 · 残り約${range}日 · 最終予定 ${latest.arrivalDate}${known.length<moving.length?`（${moving.length-known.length}師団は不明）`:''}`:`${moving.length} moving · ~${range} days · latest ${latest.arrivalDate}${known.length<moving.length?` (${moving.length-known.length} unknown)`:''}`;})()}</div>}
               {hasMoving && <div className="muted" data-testid="movement-edit-hint">{lang==='ja'?'停止・移動先変更は進行済み区間の到着後に反映されます。戦闘中の撤退命令とは異なります。':'Halt and redirect preserve a started segment. This is not retreat from battle.'}</div>}
               {chosen.length > 0 && <div className="move-controls">
                 <select data-testid="move-destination" aria-label={t(lang, 'units.destination')} value={destination} onChange={e => setDestination(e.target.value)}>
@@ -1081,7 +1084,7 @@ export function GameScreen() {
                 {!attackMode&&canMove&&chosen.length>1&&<label><input type="checkbox" data-testid="sync-arrival" checked={syncArrival} onChange={e=>setSyncArrival(e.target.checked)}/>{lang==='ja'?'同時到着（平時・陸路）':'Synchronize arrival (peace, land)'}</label>}
                 {attackMode ? <button className="danger" data-testid="confirm-attack" disabled={!canMove || destination === '' || !attackTargets.includes(Number(destination))} onClick={() => sendAttack(Number(destination))}>{t(lang, 'units.attack')}</button> : <button data-testid="confirm-move" disabled={!canRedirect || destination === '' || chosen.every(u => !u.moving && u.loc === Number(destination))} onClick={() => sendMove(Number(destination))}>{hasMoving?(lang==='ja'?'移動先変更':'Redirect'):t(lang,'units.move')}</button>}
               </div>}
-              {destination!==''&&shownPreview&&<div className="muted" role="status" data-testid="destination-movement-preview">{previewText(shownPreview)}<br/><small>{lang==='ja'?'現時点の経路・補給・天候に基づく概算。':'Estimate using current route, supply and weather.'}</small>{!shownPreview.reason&&shownPreview.units.slice(0,3).map(u=><div key={u.unitId}>#{u.unitId}: {u.waitDays? (lang==='ja'?`出発待ち ${u.waitDays}日 · `:`Wait ${u.waitDays}d · `):''}{u.route.slice(0,8).map(nameOf).join(' → ')}{u.route.length>8?' …':''}</div>)}</div>}
+              {destination!==''&&shownPreview&&<div className="muted" role="status" data-testid="destination-movement-preview">{previewText(shownPreview)}<br/><small>{lang==='ja'?'現時点の条件による時間進行時の概算。戦闘・占領による遅延は除外。':'Hourly estimate under current conditions; excludes combat and occupation delays.'}</small>{!shownPreview.reason&&shownPreview.units.slice(0,3).map(u=><div key={u.unitId}>#{u.unitId}: {u.waitDays? (lang==='ja'?`出発待ち ${u.waitDays}日 · `:`Wait ${u.waitDays}d · `):''}{u.route.slice(0,8).map(nameOf).join(' → ')}{u.route.length>8?' …':''}</div>)}</div>}
             </>}
           </section>
           <ContextPanel />

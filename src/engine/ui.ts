@@ -4,7 +4,7 @@ import { dailyEquipmentOutput, forecastProductionLines, type ProductionLineEstim
 import type { TrainingOrder, DivisionTemplateId } from './military/templates';
 import type { WorldState } from './core/state';
 import { formatDate, civilFromDays } from './clock/date';
-import {activeMovementEstimate} from './military/movementPreview';
+import {activeMovementEstimate,type ActiveMovementEstimate} from './military/movementPreview';
 import {planManualWithdrawal} from './military/manualWithdrawal';
 import {awaitingHostileOccupation,waitingForDeparture} from './systems/movement';
 import { activeWarBetween, atWar, effectiveSupply } from './core/state';
@@ -142,7 +142,7 @@ export interface UiUnit {
   segmentDays: number;
   target: number; // 移動先（移動中のみ有効）
   route: number[]; // 現在州から残りの実経路
-  movementEta?: {days:number;arrivalDate:string}|null; // 現条件での残り経路の予測（自国のみ）
+  movementEta?: ActiveMovementEstimate|null; // 現条件での残り経路の予測（自国のみ）
   attackTargets: number[]; // 現状態で選択できる敵対隣接州（予告、適用時は再検証）
   org: number;
   strength: number; // manpower/maxManpower

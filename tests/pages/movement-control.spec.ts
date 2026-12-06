@@ -21,6 +21,7 @@ test('師団の移動先変更から停止・待機を通常UIで指示できる
   }
   await choose('JP-04');
   await expect(page.getByTestId('destination-movement-preview')).toContainText('予定：約');
+  await expect(page.getByTestId('destination-movement-preview')).toContainText(/\d{2}:00/);
   await expect(page.getByTestId('movement-preview-route').first()).toBeAttached();
   await expect(page.getByTestId('pending-orders')).toHaveCount(0);
   await page.getByTestId('confirm-move').click();
@@ -29,6 +30,7 @@ test('師団の移動先変更から停止・待機を通常UIで指示できる
   await expect(page.getByTestId('movement-edit-hint')).toBeVisible();
   await expect(page.getByTestId('selected-movement-eta')).toContainText('残り約');
   await expect(page.getByTestId('unit-arrival-eta')).toContainText('残り約');
+  await expect(page.getByTestId('unit-arrival-eta')).toContainText(/\d{2}:00/);
   const token=page.getByTestId('moving-unit-'+id);
   await expect(token).toBeAttached();
   await expect(token).toHaveAttribute('aria-pressed','true');

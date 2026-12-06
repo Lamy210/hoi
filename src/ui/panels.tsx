@@ -1,3 +1,4 @@
+import {hourDuration} from './movementEtaText';
 // パネル群 — 警告フィード／コンテキストパネル／セーブ・ロード／設定／AI判断ログ／外交（phase4）
 import { customTemplateStats } from '../engine/military/customTemplates';
 import { OCCUPATION_DAYS } from '../engine/systems/combat';
@@ -198,7 +199,7 @@ export function ContextPanel() {
         <h4>{t(lang, 'panel.unit')} #{u.id} — {lang === 'ja' ? divisionTemplate(u.templateId ?? 'standard-v1')?.nameJa : divisionTemplate(u.templateId ?? 'standard-v1')?.nameEn}</h4>
         <DivisionResources unit={u} lang={lang} context/>
         {u.moving && u.nextProvince>=0 && <div data-testid="unit-segment-progress" className="kv"><span>{lang==='ja'?'次の到着州':'Next province'}: {lang==='ja'?meta.provNameJa[u.nextProvince]:meta.provNameEn[u.nextProvince]}</span><span>{u.segmentDays>0?Math.min(100,Math.floor(100*u.segmentProgress/u.segmentDays)):0}%</span></div>}
-        {u.owner===snap.playerCountry&&u.moving&&<div className="kv" data-testid="unit-arrival-eta"><span>{lang==='ja'?'到着予定（概算）':'Estimated arrival'}</span><span>{u.movementEta?(lang==='ja'?`残り約${u.movementEta.days}日 · ${u.movementEta.arrivalDate}`:`~${u.movementEta.days} days · ${u.movementEta.arrivalDate}`):(lang==='ja'?'予測不可':'Unavailable')}</span></div>}
+        {u.owner===snap.playerCountry&&u.moving&&<div className="kv" data-testid="unit-arrival-eta"><span>{lang==='ja'?'到着予定（概算）':'Estimated arrival'}</span><span>{u.movementEta?(u.movementEta.hourly?(lang==='ja'?`残り約${hourDuration(u.movementEta.hourly.hours,lang)} · ${u.movementEta.hourly.arrivalDateTime}`:`~${hourDuration(u.movementEta.hourly.hours,lang)} · ${u.movementEta.hourly.arrivalDateTime}`):(lang==='ja'?`残り約${u.movementEta.days}日 · ${u.movementEta.arrivalDate}`:`~${u.movementEta.days} days · ${u.movementEta.arrivalDate}`)):(lang==='ja'?'予測不可':'Unavailable')}</span></div>}
         <div className="kv"><span className="k">{t(lang, 'units.location')}</span><span data-testid="unit-location">{lang === 'ja' ? meta.provNameJa[u.loc] : meta.provNameEn[u.loc]} ({meta.provIds[u.loc]})</span></div>
         <div className="kv"><span className="k">{t(lang, 'panel.org')}</span><span data-testid="unit-org">{Math.round(u.org)} / 100</span></div>
         <div className="kv" data-testid="unit-entrenchment"><span className="k">{lang==='ja'?'塹壕化（防御）':'Entrenchment (defense)'}</span><span>{u.entrenchment??0} / 6 · +{Math.round((u.entrenchment??0)*5)}%</span></div>
