@@ -1,6 +1,6 @@
 import {describe,it,expect} from 'vitest';
 import {createTestEngine} from '../helpers';
-import {startWar} from '../../src/engine/military/war';
+import {startWar,endWar} from '../../src/engine/military/war';
 import {findPath,awaitingHostileOccupation,advanceMovementSlice,planOffensiveMarch} from '../../src/engine/systems/movement';
 import {applyCommands} from '../../src/engine/core/command';
 import {getSystems} from '../../src/engine/core/scheduler';
@@ -50,6 +50,24 @@ describe('continuous land offensive',()=>{
     expect(w.prov.controller[mid]).toBe(u.owner);expect(u.loc).toBe(mid);
     expect(awaitingHostileOccupation(w,u)).toBe(false);
     expect(advanceMovementSlice(w,u,1).usedDays).toBeGreaterThan(0);
+  });
+  it('occupies an undefended objective, preserves legal owner and restores control on white peace',async()=>{
+    const {w,u,enemy,target,plan}=await fixture();
+    const origin=plan.path.at(-2)!;
+    // Synthetic controlled objective: legal enemy owner, friendly staging tile.
+    w.prov.controller[origin]=u.owner;
+    w.prov.owner[target]=enemy.owner;w.prov.controller[target]=enemy.owner;
+    u.loc=origin;u.path=[origin,target];u.segIdx=0;u.segProgress=0;u.segDays=.25;u.org=100;
+    w.units=w.units.filter(x=>x===u||x.loc!==target);
+    const combat=getSystems().find(s=>s.name==='combat')!;
+    combat.fn(w);
+    expect(u.loc).toBe(target);expect(w.prov.owner[target]).toBe(enemy.owner);
+    expect(w.prov.controller[target]).toBe(u.owner);
+    const war=w.wars.find(x=>x.status!=='ended'&&x.aggressor===u.owner&&x.defender===enemy.owner)!;
+    expect(war).toBeDefined();
+    endWar(w,war,'white');
+    expect(w.prov.owner[target]).toBe(enemy.owner);
+    expect(w.prov.controller[target]).toBe(enemy.owner);
   });
   it('rejects foreign selections and refuses new hostile routes after peace',async()=>{
     const {w,u,enemy,target}=await fixture(),before=u.path.slice();
