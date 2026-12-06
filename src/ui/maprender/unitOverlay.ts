@@ -1,5 +1,6 @@
 import type { MapFrontOverlay, MapUnitMarker } from './types';
 import { displaySegmentFraction } from './unitMotion';
+import {hoursPerBatch} from '../hourPacing';
 
 const SVG = 'http://www.w3.org/2000/svg';
 
@@ -54,7 +55,7 @@ export function createUnitOverlay(container: HTMLElement, project: (province: nu
       let [x,y]=project(m.province);
       if(m.motion){
         const [nx,ny]=project(m.motion.nextProvince);
-        const fraction=displaySegmentFraction(m.motion.progress,m.motion.days,clock.speed,now-clockAt);
+        const fraction=displaySegmentFraction(m.motion.progress,m.motion.days,clock.speed,now-clockAt,hoursPerBatch(clock.speed)/24);
         if(Number.isFinite(nx)&&Number.isFinite(ny)){x+=(nx-x)*fraction;y+=(ny-y)*fraction;}
         btn.dataset.motionFraction=String(fraction);
       }

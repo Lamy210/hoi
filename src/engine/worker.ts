@@ -2,7 +2,7 @@
 // 上り: コマンド（検証はエンジン内）。下り: 差分スナップショット。トレースはオンデマンド。
 import { createEngine, type Engine, type TraceRequest } from './engine';
 import { civilFromDays } from './clock/date';
-import { runTickBatch } from './core/tickBatch';
+import { runTickBatch,runHourBatch } from './core/tickBatch';
 import {commitTacticalOrders} from './core/tacticalOrders';
 import { previewTemplate } from './military/templateStats';
 import {previewMovement} from './military/movementPreview';
@@ -60,14 +60,18 @@ self.onmessage = async (ev: MessageEvent) => {
         post({type:'snapshot',snap:engine.getUiSnapshot(msg.sinceAlertId??0),stepComplete:true,completedTicks:0,appliedPlayerCommands,error});
         break;
       }
-      case 'stepHour': {
+      case 'stepHour':
+      case 'stepHours': {
         if(!engine)throw new Error('Engine not initialized');
-        const before=engine.world.tick;
-        const pending=engine.world.runtime.commandsSinceLastTick.filter(c=>c.issuer==='player').length;
-        let error:string|undefined;
-        try{engine.stepHour();}catch(err){error=String(err);}
-        const completedTicks=engine.world.tick-before;
-        post({type:'snapshot',snap:engine.getUiSnapshot(msg.sinceAlertId??0),stepComplete:true,completedTicks,appliedPlayerCommands:completedTicks?pending:0,error});
+        const result=runHourBatch(engine,msg.type==='stepHour'?1:msg.hours);
+        let warning:string|undefined;
+        if(!result.error&&result.completedTicks>0&&civilFromDays(engine.world.epochDays+engine.world.tick).d===1&&pack){
+          try{
+            const buf=engine.serialize();
+            post({type:'autosave',buf,tick:engine.world.tick,dateStr:engine.getUiSnapshot(0).dateStr},[buf.buffer as ArrayBuffer]);
+          }catch(error){warning='Autosave failed: '+String(error);}
+        }
+        post({type:'snapshot',snap:engine.getUiSnapshot(msg.sinceAlertId??0),stepComplete:true,...result,warning});
         break;
       }
       case 'step': {
@@ -146,7 +150,7 @@ self.onmessage = async (ev: MessageEvent) => {
         reply({ type: 'error', message: 'unknown message type: ' + msg.type });
     }
   } catch (err: any) {
-    reply({ type: 'error', message: String(err?.message ?? err), violations: err?.violations ?? undefined, stepFatal: msg.type === 'step' || msg.type === 'stepHour' || msg.type === 'applyTacticalOrders' });
+    reply({ type: 'error', message: String(err?.message ?? err), violations: err?.violations ?? undefined, stepFatal: msg.type === 'step' || msg.type === 'stepHour' || msg.type === 'stepHours' || msg.type === 'applyTacticalOrders' });
   }
 };
 

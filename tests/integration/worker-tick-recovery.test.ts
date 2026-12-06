@@ -1,6 +1,6 @@
 import {describe,expect,it,vi} from 'vitest';
 import {createEngine} from '../../src/engine/engine';
-import {runTickBatch} from '../../src/engine/core/tickBatch';
+import {runTickBatch,runHourBatch} from '../../src/engine/core/tickBatch';
 import {getSystems} from '../../src/engine/core/scheduler';
 import {hashWorld} from '../../src/engine/core/hash';
 import {loadTestPack} from '../helpers';
@@ -49,6 +49,38 @@ describe('worker atomic day batch',()=>{
       expect(e.serialize()).toEqual(before);
     }
     expect(runTickBatch(e,0)).toEqual({completedTicks:0,appliedPlayerCommands:0});
+    expect(e.serialize()).toEqual(before);
+  });
+});
+
+describe('worker atomic hour batch',()=>{
+  it('matches repeated committed hours and acknowledges midnight orders once',async()=>{
+    const pack=await loadTestPack(),a=createEngine(pack,opts),b=createEngine(pack,opts);
+    for(const e of [a,b])e.queuePlayerCommand(1,'setTaxRate',{rate:.35});
+    expect(runHourBatch(a,6)).toEqual({completedHours:6,completedTicks:0,appliedPlayerCommands:0});
+    for(let j=0;j<6;j++)b.stepHour();
+    expect(hashWorld(a.world)).toBe(hashWorld(b.world));
+    expect(runHourBatch(a,24)).toEqual({completedHours:24,completedTicks:1,appliedPlayerCommands:1});
+    for(let j=0;j<24;j++)b.stepHour();
+    expect(a.serialize()).toEqual(b.serialize());
+    expect(a.world.hourOfDay).toBe(6);
+  });
+  it('rolls back partial movement and the midnight command on a failed batch',async()=>{
+    const e=createEngine(await loadTestPack(),opts);
+    e.stepHours(20);e.queuePlayerCommand(1,'setTaxRate',{rate:.35});
+    const before=e.serialize(),sys=getSystems().find(s=>s.name==='economy')!,orig=sys.fn;
+    const spy=vi.spyOn(sys,'fn').mockImplementationOnce(w=>{orig(w);throw new Error('midnight fault');});
+    try{
+      expect(runHourBatch(e,8)).toMatchObject({completedHours:0,completedTicks:0,appliedPlayerCommands:0,error:expect.stringContaining('midnight fault')});
+      expect(e.serialize()).toEqual(before);
+      expect(e.world.hourOfDay).toBe(20);expect(e.world.runtime.commandsSinceLastTick).toHaveLength(1);
+    }finally{spy.mockRestore();}
+    expect(runHourBatch(e,8)).toEqual({completedHours:8,completedTicks:1,appliedPlayerCommands:1});
+  });
+  it('rejects invalid requests without mutation',async()=>{
+    const e=createEngine(await loadTestPack(),opts),before=e.serialize();
+    for(const n of [-1,25,1.5,NaN,Infinity,'4',null])expect(runHourBatch(e,n)).toMatchObject({completedHours:0,completedTicks:0,appliedPlayerCommands:0,error:expect.any(String)});
+    expect(runHourBatch(e,0)).toEqual({completedHours:0,completedTicks:0,appliedPlayerCommands:0});
     expect(e.serialize()).toEqual(before);
   });
 });

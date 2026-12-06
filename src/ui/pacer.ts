@@ -1,6 +1,7 @@
 // 速度段階と経過時間に基づくtick要求。フレーム単位の丸めによる過剰進行を防ぐ。
 import { appStore } from './store';
 import { engineClient } from './engineClient';
+import {accrueHourCredit,hoursPerBatch} from './hourPacing';
 
 let raf = 0;
 let timer: ReturnType<typeof setTimeout> | undefined;
@@ -10,7 +11,6 @@ let suppressUntil = 0;
 let credit = 0;
 let lastSpeed = 0;
 
-const SPEED_TICKS_PER_SEC: Record<number, number> = { 1: 1, 2: 2, 4: 4, 8: 8 };
 
 export function startPacer(): void {
   stopPacer();
@@ -29,12 +29,13 @@ export function startPacer(): void {
       lastSpeed = st.speed;
       credit = 0;
     }
-    if (!st.snap || st.speed === 0 || awaitingSnapshot || now < suppressUntil) return;
-    credit += (SPEED_TICKS_PER_SEC[st.speed] ?? 0) * dt;
-    const ticks = Math.floor(credit);
-    if (ticks < 1) return;
-    if (!engineClient.step(ticks, st.lastAlertId)) return;
-    credit -= ticks;
+    if (!st.snap || st.speed === 0) return;
+    credit=accrueHourCredit(credit,st.speed,dt);
+    if(awaitingSnapshot||now<suppressUntil)return;
+    const hours=hoursPerBatch(st.speed);
+    if(!hours||credit+1e-8<hours)return;
+    if(!engineClient.stepHours(hours,st.lastAlertId))return;
+    credit=Math.max(0,credit-hours);
     awaitingSnapshot = true;
     timer = setTimeout(() => {
       if (awaitingSnapshot) {

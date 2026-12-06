@@ -294,6 +294,12 @@ export class EngineClient {
     try{this.send({type:'stepHour',sinceAlertId});return true;}
     catch(error){this.stepping=false;appStore.set({speed:0,statusMessage:String(error)});return false;}
   }
+  stepHours(hours:number,sinceAlertId:number):boolean{
+    if(!this.worker||this.loading||this.stepping||!Number.isSafeInteger(hours)||hours<1||hours>24)return false;
+    this.stepping=true;
+    try{this.send({type:'stepHours',hours,sinceAlertId});return true;}
+    catch(error){this.stepping=false;appStore.set({speed:0,statusMessage:String(error)});return false;}
+  }
   step(ticks = 1, sinceAlertId: number): boolean {
     if (!this.worker || this.loading || this.stepping) return false;
     this.stepping = true;

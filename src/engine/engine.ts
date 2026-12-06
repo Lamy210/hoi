@@ -58,6 +58,8 @@ export interface Engine {
   stepTick(): void;
   /** Advance one committed game hour; ordinary daily systems run only at midnight. */
   stepHour():void;
+  /** Commit a bounded hour batch atomically in the live Worker. */
+  stepHours(hours:number):void;
   queuePlayerCommand(seq: number, cmdType: string, p: Record<string, unknown>): void;
   getUiSnapshot(sinceAlertId: number): UiSnapshot;
   getUiMeta(): UiMeta;
@@ -99,6 +101,12 @@ export function createEngine(inputPack: Pack, opts: CreateEngineOptions): Engine
     runMonthlySystems(world);
   }
 
+  function executeHour():void{
+    const hour=world.hourOfDay??0;
+    if(hour===23){executeTick();return;}
+    world.hourOfDay=hour+1;
+    tickSubdayMovement(world,1/24,world.tick+1);
+  }
   const atomicTicks = opts.atomicTicks === true;
   const engine: Engine = {
     pack,
@@ -110,13 +118,14 @@ export function createEngine(inputPack: Pack, opts: CreateEngineOptions): Engine
     },
     stepHour(){
       if(!isCurrentRuleset(world.runtime.rulesetVersion))throw new Error('world ruleset does not match engine');
-      const run=()=>{
-        const hour=world.hourOfDay??0;
-        if(hour===23){executeTick();return;}
-        world.hourOfDay=hour+1;
-        tickSubdayMovement(world,1/24,world.tick+1);
-      };
-      if(atomicTicks)runAtomicTick(world,run);else run();
+      if(atomicTicks)runAtomicTick(world,executeHour);else executeHour();
+    },
+    stepHours(hours){
+      if(!Number.isSafeInteger(hours)||hours<0||hours>24)throw new Error('invalid hour count (0–24)');
+      if(!isCurrentRuleset(world.runtime.rulesetVersion))throw new Error('world ruleset does not match engine');
+      if(!hours)return;
+      // One checkpoint for a bounded batch, not 24 whole-world copies.
+      runAtomicTick(world,()=>{for(let h=0;h<hours;h++)executeHour();});
     },
     queuePlayerCommand(seq, cmdType, p) {
       world.runtime.commandsSinceLastTick.push({ issuer: 'player', seq, type: cmdType, p });
