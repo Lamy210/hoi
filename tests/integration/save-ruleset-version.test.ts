@@ -3,7 +3,7 @@ import {decode,encode} from '@msgpack/msgpack';
 import {createEngine} from '../../src/engine/engine';
 import {CURRENT_RULESET_VERSION} from '../../src/engine/core/ruleset';
 import {hashWorld} from '../../src/engine/core/hash';
-import {deserializeWorld,savePayloadChecksum,type SaveHeader} from '../../src/engine/save/serialize';
+import {deserializeWorld,savePayloadChecksum,SAVE_SCHEMA_VERSION,type SaveHeader} from '../../src/engine/save/serialize';
 import {loadTestPack} from '../helpers';
 
 const opts={seed:20261130,playerCountryId:'JPN',difficulty:1 as const,atomicTicks:true};
@@ -15,7 +15,7 @@ describe('live ruleset identity',()=>{
     e.stepTick();
     const saved=e.serialize(),before=hashWorld(e.world);
     const good=decode(saved) as Blob;
-    expect(good.header.v).toBe(23);
+    expect(good.header.v).toBe(SAVE_SCHEMA_VERSION);
     expect(good.header.rulesetVersion).toBe(CURRENT_RULESET_VERSION);
     expect(e.world.runtime.rulesetVersion).toBe(CURRENT_RULESET_VERSION);
     for(const version of [undefined,'orbis-live-future','',null,1]){
@@ -42,7 +42,7 @@ describe('live ruleset identity',()=>{
     expect(other.loadFrom(rewrite(old)).ok).toBe(true);
     expect(hashWorld(other.world)).toBe(hashWorld(e.world));
     const migrated=decode(other.serialize()) as Blob;
-    expect(migrated.header.v).toBe(23);
+    expect(migrated.header.v).toBe(SAVE_SCHEMA_VERSION);
     expect(migrated.header.rulesetVersion).toBe(CURRENT_RULESET_VERSION);
     old.header.rulesetVersion='orbis-live-future';
     expect(other.loadFrom(rewrite(old)).violations).toContain('unsupported ruleset version');
