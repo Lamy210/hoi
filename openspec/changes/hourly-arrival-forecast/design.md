@@ -1,0 +1,3 @@
+# Design
+
+Compute a separate hourly forecast, retaining legacy day estimates for existing daily adapter and synchronized-departure planner. Round continuous peaceful runs in hours, isolate wartime edges at midnight, use the absolute scheduled departure day without double-counting elapsed hours. Read-only projection using current route and conditions, not a promise of actual arrival or combat success. Unresolved subday arrivals have no active ETA. Sync mode still schedules by day, so hourly arrival times can differ. Manual day-step can differ from hourly forecast. UI prefers hourly projection; unknown falls back to explicitly legacy day estimate when appropriate. No persistent state or ruleset change. Stacked on #142; CI pending.
