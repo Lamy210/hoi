@@ -5,6 +5,7 @@
 import {atWar,type Unit,type WorldState} from '../core/state';
 import {frontlineOrder,selectCombatFront,unitCombatWidth} from './unitComposition';
 import {TERRAIN_DATA} from '../systems/combat';
+import {isCombatPresent} from '../systems/movement';
 
 export interface CombatFrontSideProjection {
   readonly totalUnits:number;
@@ -52,7 +53,7 @@ function projectSide(w:WorldState,units:readonly Unit[],slots:number):CombatFron
 export function projectCombatFronts(w:WorldState):CombatFrontProjection[] {
   const groups=new Map<number,Candidates>();
   for(const u of w.units){
-    if(u.destroyed||u.path.length>0)continue;
+    if(!isCombatPresent(w,u))continue;
     const controller=w.prov.controller[u.loc];
     const side=u.owner===controller?'defenders':atWar(w,u.owner,controller)?'attackers':null;
     if(side===null)continue;

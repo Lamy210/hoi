@@ -280,7 +280,7 @@ export function GameScreen() {
     const moving:UiUnit[]=[];
     for (const u of snap.units) {
       if (u.owner !== snap.playerCountry && !snap.countries[snap.playerCountry].atWar.includes(u.owner)) continue;
-      if(u.moving&&!u.inBattle&&!u.encircled&&u.nextProvince>=0&&Number.isFinite(u.segmentDays)&&u.segmentDays>0){moving.push(u);continue;}
+      if(u.moving&&!u.awaitingOccupation&&!u.inBattle&&!u.encircled&&u.nextProvince>=0&&Number.isFinite(u.segmentDays)&&u.segmentDays>0){moving.push(u);continue;}
       const list = byProvince.get(u.loc) ?? [];
       list.push(u);
       byProvince.set(u.loc, list);
@@ -321,7 +321,7 @@ export function GameScreen() {
 
   const ownUnits = snap?.units.filter(u => u.owner === snap.playerCountry) ?? [];
   const chosen = ownUnits.filter(u => selectedIds.includes(u.id));
-  const canControl = chosen.length > 0 && chosen.length <= 256 && chosen.every(u => !u.encircled && !u.inBattle) && st.pendingCommands === 0;
+  const canControl = chosen.length > 0 && chosen.length <= 256 && chosen.every(u => !u.encircled && !u.inBattle && !u.awaitingOccupation) && st.pendingCommands === 0;
   const canMove = canControl && chosen.every(u => !u.moving);
   // The same engine-supplied intersection drives both command validation and the map preview.
   const attackTargets = chosen.length && canMove ? chosen[0].attackTargets.filter(p => chosen.every(u => u.attackTargets.includes(p))) : [];
@@ -360,7 +360,7 @@ export function GameScreen() {
     const days=result.units.map(u=>u.days),min=Math.min(...days),max=Math.max(...days);
     const range=min===max?String(min):min+'–'+max;
     const latest=result.units.reduce((a,b)=>a.days>=b.days?a:b);
-    return lang==='ja'?`${result.kind==='attackUnits'?'敵州への到達':'移動'}予定：約${range}日 · 全師団 ${latest.arrivalDate}`:`${result.kind==='attackUnits'?'Hostile province arrival':'Travel'}: ~${range} days · all by ${latest.arrivalDate}`;
+    return lang==='ja'?`${(result.kind==='attackUnits'||result.kind==='attackMarchUnits')?'敵州への到達':'移動'}予定：約${range}日 · 全師団 ${latest.arrivalDate}`:`${(result.kind==='attackUnits'||result.kind==='attackMarchUnits')?'Hostile province arrival':'Travel'}: ~${range} days · all by ${latest.arrivalDate}`;
   }
 
   if (!meta || !snap) {
@@ -447,12 +447,13 @@ export function GameScreen() {
     selectUnits([],false);
   }
   function sendAttack(prov: number, direct=false) {
-    if (!canMove || !attackTargets.includes(prov)) {
+    const march=direct&&!attackTargets.includes(prov)&&player.atWar.includes(gameSnap.controller[prov]);
+    if (!canMove || (!march&&!attackTargets.includes(prov))) {
       appStore.set({ statusMessage: st.pendingCommands>0?(lang==='ja'?'先の命令の適用を待っています':'Waiting for earlier orders'):!canMove?t(lang,'reason.unitBusy'):t(lang, 'units.attackInvalid') });
       return;
     }
     const payload={units:chosen.map(u=>u.id),target:prov};
-    if(direct){if(!engineClient.directTacticalOrder('attackUnits',payload))return;}
+    if(direct){if(!engineClient.directTacticalOrder(march?'attackMarchUnits':'attackUnits',payload))return;}
     else engineClient.command('attackUnits',payload);
     setAttackMode(false); setMoveMode(false); setDestination('');
   }
@@ -526,7 +527,7 @@ export function GameScreen() {
       return;
     }
     if (marker) {
-      const ids = movingMarker?ownUnits.filter(u=>u.id===Number(movingMarker.dataset.movingUnitId)).map(u=>u.id):ownUnits.filter(u => u.loc === prov && !(u.moving&&!u.inBattle&&!u.encircled&&u.nextProvince>=0&&Number.isFinite(u.segmentDays)&&u.segmentDays>0)).map(u => u.id);
+      const ids = movingMarker?ownUnits.filter(u=>u.id===Number(movingMarker.dataset.movingUnitId)).map(u=>u.id):ownUnits.filter(u => u.loc === prov && !(u.moving&&!u.awaitingOccupation&&!u.inBattle&&!u.encircled&&u.nextProvince>=0&&Number.isFinite(u.segmentDays)&&u.segmentDays>0)).map(u => u.id);
       if (!ids.length) { appStore.set({ selection: { prov, unitId: null, country: null }, trace: null }); return; }
       const mode:SelectionMergeMode=e.altKey?'remove':e.ctrlKey||e.metaKey?'toggle':e.shiftKey?'add':'replace';
       const next=mergeDivisionSelection(selectedIds,ids,ownUnits.map(u=>u.id),mode);
@@ -1038,7 +1039,7 @@ export function GameScreen() {
                     #{u.id} {u.customTemplateId!==undefined ? (snap.customTemplates.find(t=>t.country===u.owner&&t.templateId===u.customTemplateId&&t.revision===u.customRevision)?.name ?? (lang==='ja'?'独自師団':'Custom division')) : (lang === 'ja' ? divisionTemplate(u.templateId ?? 'standard-v1')?.nameJa : divisionTemplate(u.templateId ?? 'standard-v1')?.nameEn)}<br />
                     {u.armyId !== null && <span>{snap.armies.find(a=>a.id===u.armyId)?.name} · </span>}
                     {u.frontId>=0&&<span>{lang==='ja'?'戦線':'Front'} #{u.frontId} · </span>}{u.manualHold&&<span>{lang==='ja'?'手動優先':'Manual hold'} · </span>}
-                    {nameOf(u.loc)} ({meta.provIds[u.loc]}) — {u.inBattle ? t(lang, 'panel.inBattle') : u.encircled ? t(lang, 'panel.encircled') : u.moving ? t(lang, 'misc.movingTo', { target: nameOf(u.target) }) : t(lang, 'units.idle')}
+                    {nameOf(u.loc)} ({meta.provIds[u.loc]}) — {u.inBattle ? t(lang, 'panel.inBattle') : u.encircled ? t(lang, 'panel.encircled') : u.awaitingOccupation ? (lang==='ja'?'戦闘・占領待ち':'Awaiting combat / occupation') : u.moving ? t(lang, 'misc.movingTo', { target: nameOf(u.target) }) : t(lang, 'units.idle')}
                   </button>
                   <details className="unit-resources-details"><summary>{lang === 'ja' ? '装備・補給' : 'Equipment & supply'}</summary><DivisionResources unit={u} lang={lang}/></details>
                 </div>)}

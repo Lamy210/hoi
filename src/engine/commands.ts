@@ -7,7 +7,7 @@ import { allocateAiSequence } from './core/sequence';
 import { issuerCountry, registerCommand } from './core/command';
 import { addAlert, atWar, type Cmd, type TreatyType, type WorldState } from './core/state';
 import { getEdge } from './map/adjacency';
-import { findPath, segmentDays, planMovementEdit,planTravelWaypoint } from './systems/movement';
+import { findPath, segmentDays, planMovementEdit,planTravelWaypoint,planOffensiveMarch } from './systems/movement';
 import { applyRelationDelta, endWar, startWar, warScoreFor } from './military/war';
 import { UNIT_MAX_ART_EQUIPMENT, UNIT_MAX_INF_EQUIPMENT, UNIT_MAX_MANPOWER } from './scenario/unitCosts';
 import { autoAssignCommander, releaseCommander } from './military/commanders';
@@ -1115,6 +1115,28 @@ export function registerAllCommands(): void {
         u.path = [u.loc, target]; u.segIdx = 0; u.segProgress = 0;
         u.segDays = segmentDays(w, u.loc, target,u);
       }
+    },
+  });
+
+  registerCommand('attackMarchUnits',{
+    validate(w,p,issuer){
+      const country=actorCountry(w,issuer),ids=p.units,target=p.target as number;
+      if(issuer!=='player'||country===null||!w.countries.alive[country])return 'badIssuer';
+      if(!Array.isArray(ids)||!ids.length||ids.length>256||!ids.every(Number.isSafeInteger)||new Set(ids).size!==ids.length)return 'badParams';
+      if(!Number.isInteger(target)||target<0||target>=w.prov.count)return 'badTarget';
+      if(!atWar(w,country,w.prov.controller[target]))return 'notAtWar';
+      for(const id of ids){
+        const u=w.units.find(x=>x.id===id&&!x.destroyed);
+        if(!u||u.owner!==country)return 'notYourUnit';
+        if(u.path.length||u.encircled||w.runtime.activeBattles.has(u.loc)||u.org<=0)return 'unitBusy';
+        if(w.prov.controller[u.loc]!==country)return 'notControlledByYou';
+        if(!planOffensiveMarch(w,u,target))return 'noPath';
+      }
+      return null;
+    },
+    apply(w,p){
+      const plans=(p.units as number[]).map(id=>{const u=w.units.find(x=>x.id===id)!;return {u,plan:planOffensiveMarch(w,u,p.target as number)!};});
+      for(const {u,plan} of plans){Object.assign(u,plan);u.manualHold=true;}
     },
   });
 
