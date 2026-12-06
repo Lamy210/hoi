@@ -9,7 +9,7 @@ import { addAlert, atWar, effectiveSupply, type Unit, type WorldState } from '..
 import { registerSystem } from '../core/scheduler';
 import { tickMovement,isCombatPresent,isWithdrawing,safeWithdrawalDestination,segmentDays,clearSpecialTravel } from './movement';
 import { reinforceIdleUnits } from './reinforcement';
-import {recomputeSupply} from './logistics';
+import {refreshHourlySupply} from './logistics';
 import { weatherAttackMod, weatherOrgMod } from './weather';
 import { commanderMod, commanderTrait, releaseCommander } from '../military/commanders';
 import { techMods } from './research';
@@ -414,7 +414,7 @@ export function resolveHourlyCombat(w:WorldState):void{
   // Undefended hostile arrivals still need occupation even with no battle.
   // Recompute derived supply for a contested hour; do not depend on a
   // previous snapshot's unit capacity allocation after moving or loading.
-  if(active.size)recomputeSupply(w);
+  if(active.size)refreshHourlySupply(w);
   const engaged=new Set(w.subdayEngaged??[]);
   const key='hour:'+w.tick+':'+hour;
   for(const p of [...active].sort((a,b)=>a-b))resolveBattle(w,p,battles.get(p)!,engaged,1/24,key,true);

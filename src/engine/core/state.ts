@@ -346,6 +346,7 @@ export interface WorldState {
     portCapacities?: number[];
     maritime?:import('../scenario/types').MaritimeCatalog;
     supplyEff: number[]; // province → 0..1（controller国に対する効率）
+    hourlySupplyGraphKey?:string; // derived cache; never serialized
     graphEff: Map<number, number[]>; // country → 州別の距離減衰eff（週次+dirtyで再計算）
     unitSupplyFactor: Map<number, number>; // unitId → 容量係数（0.5 or 1）
     supplyDirty: boolean;

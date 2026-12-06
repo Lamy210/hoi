@@ -31,8 +31,8 @@ export function dijkstraFrom(w: WorldState, country: number, source: number): nu
       i = parent;
     }
   };
-  const pop = (): number => {
-    const top = heap[0];
+  const pop = (): {node:number;distance:number} => {
+    const top = heap[0],topDistance=heapDist[0];
     const lastNode = heap.pop()!;
     const lastDist = heapDist.pop()!;
     if (heap.length > 0) {
@@ -51,15 +51,13 @@ export function dijkstraFrom(w: WorldState, country: number, source: number): nu
         i = m;
       }
     }
-    return top;
+    return {node:top,distance:topDistance};
   };
   dist[source] = 0;
   push(source, 0);
   while (heap.length > 0) {
-    const u = pop();
-    const du = heapDist.length; // ダミー（pop内で距離は別管理）
-    void du;
-    // 古いエントリ（より長い距離で積まれたもの）はスキップ: dist[u]より大きい距離でpopされたものは無視
+    const {node:u,distance:du}=pop();
+    if(du!==dist[u])continue; // outdated heap record
     for (let i = w.adj.offsets[u]; i < w.adj.offsets[u + 1]; i++) {
       const v = w.adj.targets[i];
       const ctrl = w.prov.controller[v];
@@ -76,6 +74,7 @@ export function dijkstraFrom(w: WorldState, country: number, source: number): nu
 
 /** 距離減衰の再計算（週次+dirty駆動。ティアMでの日次Dijkstra回避・docs/13 §5） */
 export function recomputeGraphs(w: WorldState): void {
+  delete w.runtime.hourlySupplyGraphKey;
   for (let c = 0; c < w.countries.count; c++) {
     if (!w.countries.alive[c]) {
       w.runtime.graphEff.delete(c);
@@ -165,6 +164,23 @@ export function recomputeSupply(w: WorldState): void {
   applyCapacityFactors(w);
 }
 
+/** All mutable inputs used by recomputeGraphs (adjacency is immutable pack data).
+ * Capacity allocation is deliberately refreshed each call because positions,
+ * destroyed flags, demand and hub infrastructure may change during an hour.
+ */
+function hourlyGraphKey(w:WorldState):string{
+  return JSON.stringify([w.prov.controller,w.prov.owner,w.countries.capital,w.countries.alive,
+    w.wars.filter(x=>x.status!=='ended').map(x=>[x.aggressor,x.defender]),
+    Array.from({length:w.countries.count},(_,c)=>techMods(w,c,'supplyRadius'))]);
+}
+export function refreshHourlySupply(w:WorldState):void{
+  const key=hourlyGraphKey(w);
+  if(w.runtime.hourlySupplyGraphKey!==key||w.runtime.graphEff.size!==w.countries.alive.filter(Boolean).length){
+    recomputeGraphs(w);w.runtime.hourlySupplyGraphKey=key;
+  }
+  applyGraphsToProvinces(w);
+  applyCapacityFactors(w);
+}
 export function registerLogisticsSystems(): void {
   registerSystem({
     name: 'logistics',
