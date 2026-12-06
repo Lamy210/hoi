@@ -21,7 +21,7 @@ import {portCapacitiesFromPack} from '../naval/portDefense';
 import { packFingerprint, scenarioFingerprint } from '../scenario/loader';
 import type { Pack } from '../scenario/types';
 
-export const SAVE_SCHEMA_VERSION = 23;
+export const SAVE_SCHEMA_VERSION = 24;
 
 export interface SaveHeader {
   v: number;
@@ -202,7 +202,7 @@ function deserializeWorldInternal(buf: Uint8Array, pack: Pack): LoadResult {
   if (!isRecord(blob)) return { world: null, violations: ['invalid save root'] };
   const h = blob.header;
   if (!isRecord(h)) return { world: null, violations: ['header missing or invalid'] };
-  if (h.v !== SAVE_SCHEMA_VERSION && h.v !== 22 && h.v !== 21 && h.v !== 20 && h.v !== 19 && h.v !== 18 && h.v !== 17 && h.v !== 16 && h.v !== 15 && h.v !== 14 && h.v !== 13 && h.v !== 12 && h.v !== 11 && h.v !== 10 && h.v !== 9 && h.v !== 8 && h.v !== 7 && h.v !== 6 && h.v !== 5 && h.v !== 4) violations.push('unsupported save version: ' + h.v);
+  if (h.v !== SAVE_SCHEMA_VERSION && h.v !== 23 && h.v !== 22 && h.v !== 21 && h.v !== 20 && h.v !== 19 && h.v !== 18 && h.v !== 17 && h.v !== 16 && h.v !== 15 && h.v !== 14 && h.v !== 13 && h.v !== 12 && h.v !== 11 && h.v !== 10 && h.v !== 9 && h.v !== 8 && h.v !== 7 && h.v !== 6 && h.v !== 5 && h.v !== 4) violations.push('unsupported save version: ' + h.v);
   if (h.schema !== 'orbis-save') violations.push('unknown schema: ' + h.schema);
   // v4–22 have no authenticated ruleset identity. Preserve their existing
   // development migration path; if a version is supplied, never ignore it.
@@ -323,6 +323,7 @@ function deserializeWorldInternal(buf: Uint8Array, pack: Pack): LoadResult {
       if (!Number.isInteger(u.owner) || u.owner < 0 || u.owner >= ctryCount) violations.push('unit owner out of range: ' + u.id);
       if (!Number.isInteger(u.loc) || u.loc < 0 || u.loc >= provCount) violations.push('unit loc out of range: ' + u.id);
       if (![u.manpower, u.infEquipment, u.artEquipment].every((n) => Number.isFinite(n) && n >= 0)) violations.push('invalid stock in unit: ' + u.id);
+      if(u.departureTick!==undefined&&(h.v<24||!Number.isSafeInteger(u.departureTick)||u.departureTick<h.tick||!Array.isArray(u.path)||u.path.length<2||u.segIdx!==0||u.segProgress!==0||u.path[0]!==u.loc))violations.push('invalid synchronized departure: '+u.id);
       if ((h.v < 8 && u.manualHold !== undefined) || (u.manualHold !== undefined && typeof u.manualHold !== 'boolean')) violations.push('invalid manual hold');
       if((h.v<19&&u.frontlinePriority!==undefined)||
         (u.frontlinePriority!==undefined&&

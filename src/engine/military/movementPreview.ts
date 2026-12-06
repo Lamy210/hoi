@@ -1,10 +1,11 @@
 import {validateCommandPreview} from '../core/command';
 import {atWar,type Unit,type WorldState} from '../core/state';
 import {formatDate} from '../clock/date';
+import {planSynchronizedTravel} from './synchronizedTravel';
 import {canEnterProvince,findPath,planMovementEdit,segmentDays,isPeacefulMovementEdge,awaitingHostileOccupation,planOffensiveMarch,type MovementEdit} from '../systems/movement';
 
-export interface MovementEstimate {unitId:number;route:number[];days:number;arrivalDate:string}
-export type MovementPreview = {tick:number;target:number;kind:'travelUnits'|'redirectUnits'|'attackUnits'|'attackMarchUnits';reason:string|null;units:MovementEstimate[]};
+export interface MovementEstimate {unitId:number;route:number[];days:number;arrivalDate:string;waitDays?:number}
+export type MovementPreview = {tick:number;target:number;kind:'travelUnits'|'redirectUnits'|'attackUnits'|'attackMarchUnits'|'syncTravelUnits';reason:string|null;units:MovementEstimate[]};
 
 /** Daily adapter rounds continuous peaceful runs, isolating hostile edges at combat boundaries. */
 export function estimateMovementDays(w:WorldState,u:Unit,plan:MovementEdit):number|null{
@@ -29,10 +30,15 @@ export function activeMovementEstimate(w:WorldState,u:Unit):{days:number;arrival
   if(u.destroyed||u.encircled||!u.path.length||u.segIdx<0||u.segIdx>=u.path.length-1||
      w.runtime.activeBattles.has(u.loc)||awaitingHostileOccupation(w,u))return null;
   const days=estimateMovementDays(w,u,u);
-  return days===null?null:{days,arrivalDate:formatDate(w.epochDays+w.tick+days)};
+  const wait=Math.max(0,(u.departureTick??w.tick)-w.tick);
+  return days===null?null:{days:days+wait,arrivalDate:formatDate(w.epochDays+w.tick+days+wait)};
 }
 
-export function previewMovement(w:WorldState,ids:unknown,target:number):MovementPreview{
+export function previewMovement(w:WorldState,ids:unknown,target:number,synchronized=false):MovementPreview{
+  if(synchronized){
+    const plan=planSynchronizedTravel(w,ids,target);
+    return {tick:w.tick,target,kind:'syncTravelUnits',reason:plan.reason,units:plan.units.map(e=>({unitId:e.unitId,route:e.plan.path,days:e.travelDays?plan.days:0,waitDays:e.waitDays,arrivalDate:formatDate(w.epochDays+w.tick+(e.travelDays?plan.days:0))}))};
+  }
   const result:MovementPreview={tick:w.tick,target,kind:'travelUnits',reason:null,units:[]};
   if(!Array.isArray(ids)||!ids.length||ids.length>256||!ids.every(Number.isSafeInteger)||new Set(ids).size!==ids.length)
     return {...result,reason:'badParams'};

@@ -14,6 +14,7 @@ function hashUnit(h: number, u: Unit): number {
   h = mixInt(h, u.segIdx);
   h = mixFloat(h, u.segProgress);
   h = mixFloat(h, u.segDays);
+  if(u.departureTick!==undefined){h=mixStr(h,'sync-departure');h=mixFloat(h,u.departureTick);}
   h = mixFloat(h, u.manpower);
   h = mixFloat(h, u.maxManpower);
   h = mixFloat(h, u.infEquipment);

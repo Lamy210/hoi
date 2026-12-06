@@ -7,6 +7,7 @@ import { allocateAiSequence } from './core/sequence';
 import { issuerCountry, registerCommand } from './core/command';
 import { addAlert, atWar, type Cmd, type TreatyType, type WorldState } from './core/state';
 import { getEdge } from './map/adjacency';
+import {planSynchronizedTravel} from './military/synchronizedTravel';
 import { findPath, segmentDays, planMovementEdit,planTravelWaypoint,planOffensiveMarch } from './systems/movement';
 import { applyRelationDelta, endWar, startWar, warScoreFor } from './military/war';
 import { UNIT_MAX_ART_EQUIPMENT, UNIT_MAX_INF_EQUIPMENT, UNIT_MAX_MANPOWER } from './scenario/unitCosts';
@@ -1062,6 +1063,7 @@ export function registerAllCommands(): void {
       const target=kind==='haltUnits'?null:p.target as number;
       for(const id of p.units as number[]){
         const u=w.units.find(x=>x.id===id)!;
+        delete u.departureTick;
         Object.assign(u,planMovementEdit(w,u,target)!);
         if(issuer==='player')u.manualHold=true;
       }
@@ -1084,7 +1086,7 @@ export function registerAllCommands(): void {
       return null;
     },
     apply(w,p){
-      for(const id of p.units as number[]){const u=w.units.find(x=>x.id===id)!;Object.assign(u,planTravelWaypoint(w,u,p.target as number)!);u.manualHold=true;}
+      for(const id of p.units as number[]){const u=w.units.find(x=>x.id===id)!;delete u.departureTick;Object.assign(u,planTravelWaypoint(w,u,p.target as number)!);u.manualHold=true;}
     },
   });
 
@@ -1114,6 +1116,21 @@ export function registerAllCommands(): void {
         if (issuer === 'player') u.manualHold = true;
         u.path = [u.loc, target]; u.segIdx = 0; u.segProgress = 0;
         u.segDays = segmentDays(w, u.loc, target,u);
+      }
+    },
+  });
+
+  registerCommand('syncTravelUnits',{
+    validate(w,p,issuer){return issuer==='player'?planSynchronizedTravel(w,p.units,p.target).reason:'badIssuer';},
+    apply(w,p){
+      const result=planSynchronizedTravel(w,p.units,p.target);
+      if(result.reason)throw new Error(result.reason);
+      for(const entry of result.units){
+        const u=w.units.find(x=>x.id===entry.unitId)!;
+        delete u.departureTick;
+        if(!entry.plan.path.length)continue;
+        Object.assign(u,entry.plan);u.manualHold=true;
+        if(entry.waitDays>0)u.departureTick=w.tick+entry.waitDays;
       }
     },
   });
