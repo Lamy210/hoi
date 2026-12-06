@@ -135,6 +135,7 @@ export interface UiUnit {
   awaitingOccupation?: boolean;
   awaitingDailyCombat?:boolean;
   departureWaitDays?:number;
+  travelMode?:'paced'|'redeploy';
   withdrawalTarget?:number;
   canWithdraw?:boolean;
   nextProvince: number;
@@ -366,6 +367,7 @@ export function buildUiSnapshot(w: WorldState, sinceAlertId: number): UiSnapshot
       awaitingDailyCombat:!!w.subdayBoundary?.includes(u.id),
       departureWaitDays:waitingForDeparture(w,u)?Math.max(0,(u.departureTick??w.tick)-w.tick):0,
       withdrawalTarget:u.withdrawalTarget,
+      travelMode:u.travelMode,
       canWithdraw:u.owner===w.playerCountry&&!!planManualWithdrawal(w,u),
       nextProvince: u.path.length > 0 ? u.path[u.segIdx+1] : -1,
       segmentProgress: u.segProgress,

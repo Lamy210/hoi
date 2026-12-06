@@ -9,7 +9,8 @@ import { addAlert, atWar, type Cmd, type TreatyType, type WorldState } from './c
 import { getEdge } from './map/adjacency';
 import {planSynchronizedTravel} from './military/synchronizedTravel';
 import {planManualWithdrawal} from './military/manualWithdrawal';
-import { findPath, segmentDays, planMovementEdit,planTravelWaypoint,planOffensiveMarch } from './systems/movement';
+import { findPath, segmentDays, planMovementEdit,planTravelWaypoint,planOffensiveMarch ,clearSpecialTravel,REDEPLOY_ORG_COST } from './systems/movement';
+import {planSpecialTravel} from './military/specialTravel';
 import { applyRelationDelta, endWar, startWar, warScoreFor } from './military/war';
 import { UNIT_MAX_ART_EQUIPMENT, UNIT_MAX_INF_EQUIPMENT, UNIT_MAX_MANPOWER } from './scenario/unitCosts';
 import { autoAssignCommander, releaseCommander } from './military/commanders';
@@ -1064,7 +1065,7 @@ export function registerAllCommands(): void {
       const target=kind==='haltUnits'?null:p.target as number;
       for(const id of p.units as number[]){
         const u=w.units.find(x=>x.id===id)!;
-        delete u.departureTick;delete u.withdrawalTarget;
+        delete u.departureTick;delete u.withdrawalTarget;clearSpecialTravel(u);
         Object.assign(u,planMovementEdit(w,u,target)!);
         if(issuer==='player')u.manualHold=true;
       }
@@ -1087,7 +1088,7 @@ export function registerAllCommands(): void {
       return null;
     },
     apply(w,p){
-      for(const id of p.units as number[]){const u=w.units.find(x=>x.id===id)!;delete u.departureTick;delete u.withdrawalTarget;Object.assign(u,planTravelWaypoint(w,u,p.target as number)!);u.manualHold=true;}
+      for(const id of p.units as number[]){const u=w.units.find(x=>x.id===id)!;delete u.departureTick;delete u.withdrawalTarget;clearSpecialTravel(u);Object.assign(u,planTravelWaypoint(w,u,p.target as number)!);u.manualHold=true;}
     },
   });
 
@@ -1136,7 +1137,21 @@ export function registerAllCommands(): void {
     },
     apply(w,p){
       const plans=(p.units as number[]).map(id=>{const u=w.units.find(x=>x.id===id)!;return {u,plan:planManualWithdrawal(w,u)!};});
-      for(const {u,plan} of plans){delete u.departureTick;Object.assign(u,plan);u.manualHold=true;}
+      for(const {u,plan} of plans){delete u.departureTick;clearSpecialTravel(u);Object.assign(u,plan);u.manualHold=true;}
+    },
+  });
+  for(const [type,mode] of [['paceTravelUnits','paced'],['redeployUnits','redeploy']] as const)registerCommand(type,{
+    validate(w,p,issuer){return issuer==='player'?planSpecialTravel(w,p.units,p.target,mode).reason:'badIssuer';},
+    apply(w,p){
+      const result=planSpecialTravel(w,p.units,p.target,mode);
+      if(result.reason)throw new Error(result.reason);
+      for(const item of result.units){
+        const u=w.units.find(x=>x.id===item.unitId)!;
+        clearSpecialTravel(u);delete u.departureTick;
+        Object.assign(u,item.plan);u.travelMode=mode;u.manualHold=true;
+        if(item.speedCap!==undefined)u.travelSpeedCap=item.speedCap;
+        if(mode==='redeploy')u.org=Math.max(0,u.org-REDEPLOY_ORG_COST);
+      }
     },
   });
   registerCommand('syncTravelUnits',{

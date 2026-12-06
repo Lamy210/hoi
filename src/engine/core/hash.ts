@@ -16,6 +16,7 @@ function hashUnit(h: number, u: Unit): number {
   h = mixFloat(h, u.segDays);
   if(u.withdrawalTarget!==undefined){h=mixStr(h,'manual-withdrawal');h=mixFloat(h,u.withdrawalTarget);}
   if(u.departureTick!==undefined){h=mixStr(h,'sync-departure');h=mixFloat(h,u.departureTick);}
+  if(u.travelMode!==undefined){h=mixStr(h,'special-travel');h=mixStr(h,u.travelMode);h=mixFloat(h,u.travelSpeedCap??0);}
   h = mixFloat(h, u.manpower);
   h = mixFloat(h, u.maxManpower);
   h = mixFloat(h, u.infEquipment);

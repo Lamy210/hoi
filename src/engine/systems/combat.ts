@@ -7,7 +7,7 @@ import type { TemplateStats } from '../military/templateStats';
 import { deriveStream } from '../core/rng';
 import { addAlert, atWar, effectiveSupply, type Unit, type WorldState } from '../core/state';
 import { registerSystem } from '../core/scheduler';
-import { tickMovement,isCombatPresent,isWithdrawing,safeWithdrawalDestination,segmentDays } from './movement';
+import { tickMovement,isCombatPresent,isWithdrawing,safeWithdrawalDestination,segmentDays,clearSpecialTravel } from './movement';
 import { reinforceIdleUnits } from './reinforcement';
 import {recomputeSupply} from './logistics';
 import { weatherAttackMod, weatherOrgMod } from './weather';
@@ -251,6 +251,7 @@ export function chooseRetreatProvince(w: WorldState, u: Unit): number | null {
 /** Hourly defeat: the division remains in contact until a safe retreat
  * route is completed. No organization boost or teleport. */
 function beginTimedRetreat(w:WorldState,u:Unit):void{
+  clearSpecialTravel(u);
   const target=chooseRetreatProvince(w,u);
   const duration=target===null?Infinity:segmentDays(w,u.loc,target,u);
   delete u.departureTick;
@@ -268,7 +269,7 @@ function retreatUnit(w: WorldState, u: Unit): void {
     return;
   }
   u.loc = best;
-  delete u.withdrawalTarget;delete u.departureTick;
+  delete u.withdrawalTarget;delete u.departureTick;clearSpecialTravel(u);
   u.path = [];
   u.segIdx = 0;
   u.segProgress = 0;

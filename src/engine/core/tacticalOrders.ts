@@ -4,7 +4,7 @@ import {runAtomicTick} from './tickTransaction';
 import type {WorldState} from './state';
 import {isCurrentRuleset} from './ruleset';
 
-const tactical=new Set(['travelUnits','redirectUnits','haltUnits','attackUnits','attackMarchUnits','syncTravelUnits','withdrawUnits','appendTravelWaypoint']);
+const tactical=new Set(['travelUnits','redirectUnits','haltUnits','attackUnits','attackMarchUnits','syncTravelUnits','paceTravelUnits','redeployUnits','withdrawUnits','appendTravelWaypoint']);
 export function canCommitTacticalOrders(w:WorldState):boolean{
   return w.runtime.commandsSinceLastTick.every(c=>c.issuer==='player'&&tactical.has(c.type));
 }
