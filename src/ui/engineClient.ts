@@ -269,7 +269,7 @@ export class EngineClient {
    * FIFO in the Worker remains authoritative. An in-flight day or mixed queue
    * leaves the order pending; never retry or advance a day automatically.
    */
-  directTacticalOrder(cmdType:'travelUnits'|'redirectUnits'|'haltUnits'|'attackUnits'|'attackMarchUnits'|'appendTravelWaypoint',p:Record<string,unknown>):boolean{
+  directTacticalOrder(cmdType:'travelUnits'|'redirectUnits'|'haltUnits'|'attackUnits'|'attackMarchUnits'|'syncTravelUnits'|'appendTravelWaypoint',p:Record<string,unknown>):boolean{
     if(!this.worker||this.loading)return false;
     const st=appStore.get();
     if(st.pendingCommands>0)return false;
@@ -338,9 +338,9 @@ export class EngineClient {
     return m.result as GarrisonRouteDiagnosis;
   }
 
-  async previewMovement(units:number[],target:number):Promise<MovementPreview>{
+  async previewMovement(units:number[],target:number,synchronized=false):Promise<MovementPreview>{
     if(this.loading)throw new Error('Load in progress');
-    const m=await this.request({type:'movementPreview',units,target},'movementPreviewResult',5000);
+    const m=await this.request({type:'movementPreview',units,target,synchronized},'movementPreviewResult',5000);
     return m.result as MovementPreview;
   }
 

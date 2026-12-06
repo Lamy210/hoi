@@ -116,7 +116,7 @@ self.onmessage = async (ev: MessageEvent) => {
       }
       case 'movementPreview': {
         if(!engine)throw new Error('Engine not initialized');
-        reply({type:'movementPreviewResult',result:previewMovement(engine.world,msg.units,msg.target)});
+        reply({type:'movementPreviewResult',result:previewMovement(engine.world,msg.units,msg.target,msg.synchronized===true)});
         break;
       }
       case 'trace': {

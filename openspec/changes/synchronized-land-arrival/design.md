@@ -1,0 +1,3 @@
+# Design
+
+Read-only planner uses land-only A* and current ETA rounding. The maximum estimated travel time defines a common arrival day; stationary units already at target do not move. Each moving unit stores optional absolute departureTick (wait through that day); day movement checks current access and belligerence, clears the marker when departing or canceling. Normal halt/redirect/waypoint cancels the wait. Save schema 24 and ruleset 10; hash optional field only when present so historical data without it retains legacy hash. Arrival estimates may diverge after changed weather, supply or infrastructure. No speed multiplier, no war-time synchronization, no sea transport. Stacked on #138. Live browser verification pending.
