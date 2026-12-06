@@ -27,8 +27,7 @@ export function useHotkeys(): void {
         const ids=st.selection.unitIds??(st.selection.unitId===null?[]:[st.selection.unitId]);
         const chosen=st.snap.units.filter(u=>ids.includes(u.id)&&u.owner===st.snap!.playerCountry);
         if(chosen.length&&chosen.length<=256&&chosen.every(u=>!u.encircled&&!u.inBattle)){
-          e.preventDefault();engineClient.command('haltUnits',{units:chosen.map(u=>u.id)});
-          if(st.speed===0)engineClient.applyTacticalOrders();
+          e.preventDefault();engineClient.directTacticalOrder('haltUnits',{units:chosen.map(u=>u.id)});
         }
       } else if (e.key === 'm' || e.key === 'M') {
         const cur = MODES.indexOf(st.mapMode);
