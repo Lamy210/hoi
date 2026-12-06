@@ -1,0 +1,3 @@
+# Design
+
+Hourly combat calls occupation after losses and refreshes active battle membership. Vacant hostile arrivals can occupy even when no battle exists. Keep contested arrival IDs, release safe ones or withdrawing divisions after resolution. Forced defeat starts the existing two-node timed withdrawal route; no org boost, no teleport. Unavailable retreat encircles. Existing explicit unsliced daily adapter retains legacy forced retreat; sliced midnight uses timed retreat. Daily replenishment and annexation remain unchanged. Hourly ETA rounds wartime edges individually and excludes unknown combat delays. Ruleset14. No schema change. CI and balance pending.

@@ -48,7 +48,8 @@ export function estimateMovementHours(w:WorldState,u:Unit,plan:MovementEdit,depa
     if(isPeacefulMovementEdge(w,u.owner,from,to)){peacefulHours+=remaining*24;hasPeaceful=true;}
     else{
       flush();cursor+=round(remaining*24);
-      if(i<plan.path.length-2)cursor=Math.ceil(cursor/24)*24;
+      // Hourly contact resolves after each arrival; no forced wait to midnight.
+      // Actual combat may add an unbounded delay.
     }
     if(!Number.isSafeInteger(cursor))return null;
   }

@@ -7,7 +7,7 @@ import type { TemplateStats } from '../military/templateStats';
 import { deriveStream } from '../core/rng';
 import { addAlert, atWar, effectiveSupply, type Unit, type WorldState } from '../core/state';
 import { registerSystem } from '../core/scheduler';
-import { tickMovement,isCombatPresent,isWithdrawing,safeWithdrawalDestination } from './movement';
+import { tickMovement,isCombatPresent,isWithdrawing,safeWithdrawalDestination,segmentDays } from './movement';
 import { reinforceIdleUnits } from './reinforcement';
 import {recomputeSupply} from './logistics';
 import { weatherAttackMod, weatherOrgMod } from './weather';
@@ -132,7 +132,7 @@ function gatherBattles(w: WorldState): Map<number, Sides> {
   return map;
 }
 
-function resolveBattle(w: WorldState, provIdx: number, sides: Sides, engagedUnitIds: Set<number>,duration=1,hourKey?:string,allowRetreat=true): void {
+function resolveBattle(w: WorldState, provIdx: number, sides: Sides, engagedUnitIds: Set<number>,duration=1,hourKey?:string,timedRetreat=false): void {
   const prov = w.prov;
   const rng = deriveStream(w.seed, 'combat', prov.id[provIdx] + ':' + (hourKey??String(w.tick)));
   const t = TERRAIN_DATA[prov.terrain[provIdx]];
@@ -214,12 +214,11 @@ function resolveBattle(w: WorldState, provIdx: number, sides: Sides, engagedUnit
     }
   }
 
-  // 撤退判定（org < 20%）。時間パルスでは日次境界まで敗走を延期する。
-  if(!allowRetreat)return;
+  // 時間進行では敗走も移動経路として開始する。
   for (const u of [...frontA, ...frontD]) {
     if (u.destroyed || u.encircled) continue;
     if (u.org < RETREAT_ORG && !isWithdrawing(u)) {
-      retreatUnit(w, u);
+      if(timedRetreat)beginTimedRetreat(w,u);else retreatUnit(w, u);
     }
   }
 }
@@ -249,6 +248,18 @@ export function chooseRetreatProvince(w: WorldState, u: Unit): number | null {
   return best;
 }
 
+/** Hourly defeat: the division remains in contact until a safe retreat
+ * route is completed. No organization boost or teleport. */
+function beginTimedRetreat(w:WorldState,u:Unit):void{
+  const target=chooseRetreatProvince(w,u);
+  const duration=target===null?Infinity:segmentDays(w,u.loc,target,u);
+  delete u.departureTick;
+  if(target===null||!Number.isFinite(duration)||duration<=0){
+    u.encircled=true;u.path=[];u.segIdx=0;u.segProgress=0;u.segDays=0;return;
+  }
+  u.path=[u.loc,target];u.segIdx=0;u.segProgress=0;u.segDays=duration;
+  u.withdrawalTarget=target;
+}
 /** Battle loser retreats to a safe nearby controlled tile; otherwise encircled. */
 function retreatUnit(w: WorldState, u: Unit): void {
   const best = chooseRetreatProvince(w, u);
@@ -393,23 +404,31 @@ function syncBattlePresence(w:WorldState,battles:Map<number,Sides>):Set<number>{
 
   return nowActive;
 }
-/** Resolve one committed hour, without daily occupation, forced retreat,
- * stock replenishment, encirclement attrition or readiness growth.
- */
+/** Resolve one committed hour. Occupation and forced retreat now use the
+ * hourly boundary; replenishment, attrition and readiness remain daily. */
 export function resolveHourlyCombat(w:WorldState):void{
   const hour=w.hourOfDay??0;
   if(hour<1||hour>23||!Number.isInteger(hour))throw new Error('invalid hourly combat boundary');
   const battles=gatherBattles(w),active=syncBattlePresence(w,battles);
-  if(!active.size)return;
+  // Undefended hostile arrivals still need occupation even with no battle.
   // Recompute derived supply for a contested hour; do not depend on a
   // previous snapshot's unit capacity allocation after moving or loading.
-  recomputeSupply(w);
+  if(active.size)recomputeSupply(w);
   const engaged=new Set(w.subdayEngaged??[]);
   const key='hour:'+w.tick+':'+hour;
-  for(const p of [...active].sort((a,b)=>a-b))resolveBattle(w,p,battles.get(p)!,engaged,1/24,key,false);
+  for(const p of [...active].sort((a,b)=>a-b))resolveBattle(w,p,battles.get(p)!,engaged,1/24,key,true);
   w.subdayEngaged=[...engaged].sort((a,b)=>a-b);
-  // A destroyed front division cannot remain an active battle participant.
-  syncBattlePresence(w,gatherBattles(w));
+  // Occupation uses post-loss presence, including retreating defenders.
+  tickOccupation(w,gatherBattles(w));
+  const after=syncBattlePresence(w,gatherBattles(w));
+  // An uncontested friendly arrival may resume next hour. Contested units
+  // remain at the boundary; withdrawing units may start their retreat.
+  const byId=new Map(w.units.map(u=>[u.id,u]));
+  w.subdayBoundary=(w.subdayBoundary??[]).filter(id=>{
+    const u=byId.get(id);
+    return !!u&&!u.destroyed&&!isWithdrawing(u)&&
+      (after.has(u.loc)||atWar(w,u.owner,w.prov.controller[u.loc]));
+  });
 }
 
 export function registerCombatSystems(): void {
@@ -434,7 +453,7 @@ export function registerCombatSystems(): void {
       for (const prov of provKeys) {
         const s = battles.get(prov);
         if (s && s.attackers.length > 0 && s.defenders.length > 0)
-          resolveBattle(w, prov, s, engagedUnitIds,remaining,hours?'hour:'+String(w.tick-1)+':'+String(hours+1)+'-24':undefined);
+          resolveBattle(w, prov, s, engagedUnitIds,remaining,hours?'hour:'+String(w.tick-1)+':'+String(hours+1)+'-24':undefined,hours>0);
       }
       // 3) 占領タイマ → 4) 損耗・回復 → 5) 破壊済み除去 → 6) 併合判定（phase2-fronts-logistics）
       tickOccupation(w, battles);

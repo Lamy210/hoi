@@ -53,7 +53,7 @@ describe('subdaily movement clock',()=>{
     expect(u.segProgress).toBeCloseTo(1,8);
     expect(w.subdayTravelled).toEqual([]);expect(w.subdayBoundary).toEqual([]);
   });
-  it('keeps an intermediate wartime arrival in combat presence until the daily boundary',async()=>{
+  it('holds a contested intermediate arrival in combat presence',async()=>{
     const {e,w,u,target}=await fixture();
     const enemy=w.units.find(x=>x.owner!==u.owner)!;
     const route=findPath(w,u.loc,target,u.owner,false,true)!;
@@ -61,6 +61,8 @@ describe('subdaily movement clock',()=>{
     startWar(w,u.owner,enemy.owner,true);
     u.path=route;u.segIdx=0;u.segProgress=0;u.segDays=1/24;
     const mid=route[1];w.prov.controller[mid]=enemy.owner;
+    enemy.loc=mid;enemy.path=[];enemy.org=100;u.org=100;
+    w.units=w.units.filter(x=>x===u||x===enemy||x.loc!==mid);
     e.stepHour();expect(u.loc).toBe(mid);expect(w.subdayBoundary).toContain(u.id);
     expect(isCombatPresent(w,u)).toBe(true);
     e.stepHour();expect(u.loc).toBe(mid);expect(u.segProgress).toBe(0);
