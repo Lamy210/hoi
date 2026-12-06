@@ -1,10 +1,10 @@
 import {validateCommandPreview} from '../core/command';
 import {atWar,type Unit,type WorldState} from '../core/state';
 import {formatDate} from '../clock/date';
-import {canEnterProvince,findPath,planMovementEdit,segmentDays,isPeacefulMovementEdge,type MovementEdit} from '../systems/movement';
+import {canEnterProvince,findPath,planMovementEdit,segmentDays,isPeacefulMovementEdge,awaitingHostileOccupation,planOffensiveMarch,type MovementEdit} from '../systems/movement';
 
 export interface MovementEstimate {unitId:number;route:number[];days:number;arrivalDate:string}
-export type MovementPreview = {tick:number;target:number;kind:'travelUnits'|'redirectUnits'|'attackUnits';reason:string|null;units:MovementEstimate[]};
+export type MovementPreview = {tick:number;target:number;kind:'travelUnits'|'redirectUnits'|'attackUnits'|'attackMarchUnits';reason:string|null;units:MovementEstimate[]};
 
 /** Daily adapter rounds continuous peaceful runs, isolating hostile edges at combat boundaries. */
 export function estimateMovementDays(w:WorldState,u:Unit,plan:MovementEdit):number|null{
@@ -27,7 +27,7 @@ export function estimateMovementDays(w:WorldState,u:Unit,plan:MovementEdit):numb
 /** Estimate the remaining committed route without modifying state or promising combat success. */
 export function activeMovementEstimate(w:WorldState,u:Unit):{days:number;arrivalDate:string}|null{
   if(u.destroyed||u.encircled||!u.path.length||u.segIdx<0||u.segIdx>=u.path.length-1||
-     w.runtime.activeBattles.has(u.loc))return null;
+     w.runtime.activeBattles.has(u.loc)||awaitingHostileOccupation(w,u))return null;
   const days=estimateMovementDays(w,u,u);
   return days===null?null:{days,arrivalDate:formatDate(w.epochDays+w.tick+days)};
 }
@@ -41,11 +41,13 @@ export function previewMovement(w:WorldState,ids:unknown,target:number):Movement
   if(selected.some(u=>!u))return {...result,reason:'notYourUnit'};
   const units=selected as Unit[];
   result.kind=atWar(w,w.playerCountry,w.prov.controller[target])?'attackUnits':units.some(u=>u.path.length)?'redirectUnits':'travelUnits';
+  if(result.kind==='attackUnits'&&validateCommandPreview(w,'attackUnits',{units:ids,target},'player')==='attackNotAdjacent')result.kind='attackMarchUnits';
   const reason=validateCommandPreview(w,result.kind,{units:ids,target},'player');
   if(reason!==null)return {...result,reason};
   for(const u of units){
     let plan:MovementEdit|null;
     if(result.kind==='redirectUnits')plan=planMovementEdit(w,u,target);
+    else if(result.kind==='attackMarchUnits')plan=planOffensiveMarch(w,u,target);
     else{
       const path=result.kind==='attackUnits'?[u.loc,target]:findPath(w,u.loc,target,u.owner,false);
       plan=path?{path,segIdx:0,segProgress:0,segDays:path.length>1?segmentDays(w,path[0],path[1],u):0}:null;

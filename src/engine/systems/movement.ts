@@ -51,6 +51,7 @@ export function findPath(
   to: number,
   country: number,
   allowHostile = true,
+  landOnly = false,
 ): number[] | null {
   if (from === to) return [from];
   const n = w.prov.count;
@@ -94,6 +95,7 @@ export function findPath(
     closed[u] = true;
     for (let i = w.adj.offsets[u]; i < w.adj.offsets[u + 1]; i++) {
       const v = w.adj.targets[i];
+      if (landOnly && w.adj.strait[i]) continue;
       if (closed[v]) continue;
       if (!passable(v)) continue;
       const seg = segmentDays(w, u, v);
@@ -125,6 +127,20 @@ export function isPeacefulMovementEdge(w:WorldState,owner:number,from:number,to:
   return !w.wars.some(war=>war.status!=='ended'&&(war.aggressor===owner||war.defender===owner))&&
     !atWar(w,owner,w.prov.controller[from])&&!atWar(w,owner,w.prov.controller[to]);
 }
+/** Intermediate hostile arrival: a remaining route is intent, not transit. */
+export function awaitingHostileOccupation(w:WorldState,u:Unit):boolean{
+  return u.path.length>0&&u.segProgress===0&&atWar(w,u.owner,w.prov.controller[u.loc]);
+}
+export function isCombatPresent(w:WorldState,u:Unit):boolean{
+  return !u.destroyed&&(u.path.length===0||awaitingHostileOccupation(w,u));
+}
+export function planOffensiveMarch(w:WorldState,u:Unit,target:number):MovementEdit|null{
+  if(!Number.isInteger(target)||target<0||target>=w.prov.count||!atWar(w,u.owner,w.prov.controller[target]))return null;
+  const path=findPath(w,u.loc,target,u.owner,true,true);
+  if(!path||path.length<2)return null;
+  const segDays=segmentDays(w,path[0],path[1],u);
+  return Number.isFinite(segDays)&&segDays>0?{path,segIdx:0,segProgress:0,segDays}:null;
+}
 const MOVEMENT_EPSILON=1e-10;
 /** Advance one division using a bounded time budget in days. Hour slices may use 1/24.
  * No carry across hostile edges: the caller must resolve combat/occupation at that boundary.
@@ -133,7 +149,7 @@ const MOVEMENT_EPSILON=1e-10;
 export function advanceMovementSlice(w:WorldState,u:Unit,budgetDays:number):{usedDays:number;combatBoundary:boolean}{
   if(!Number.isFinite(budgetDays)||budgetDays<0||budgetDays>1)throw new Error('invalid movement time budget');
   let remaining=budgetDays,combatBoundary=false;
-  if(u.destroyed||u.encircled)return {usedDays:0,combatBoundary:false};
+  if(u.destroyed||u.encircled||awaitingHostileOccupation(w,u))return {usedDays:0,combatBoundary:awaitingHostileOccupation(w,u)};
   while(remaining>MOVEMENT_EPSILON&&u.path.length&&u.segIdx<u.path.length-1){
     const from=u.loc,to=u.path[u.segIdx+1];
     if(!canEnterProvince(w,to,u.owner,true)){

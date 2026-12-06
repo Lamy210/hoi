@@ -5,6 +5,7 @@ import type { TrainingOrder, DivisionTemplateId } from './military/templates';
 import type { WorldState } from './core/state';
 import { formatDate, civilFromDays } from './clock/date';
 import {activeMovementEstimate} from './military/movementPreview';
+import {awaitingHostileOccupation} from './systems/movement';
 import { activeWarBetween, atWar, effectiveSupply } from './core/state';
 import { refreshWeather, seasonOfMonth } from './systems/weather';
 import { computeScores } from './systems/score';
@@ -130,6 +131,7 @@ export interface UiUnit {
   owner: number;
   loc: number;
   moving: boolean;
+  awaitingOccupation?: boolean;
   nextProvince: number;
   segmentProgress: number;
   segmentDays: number;
@@ -354,6 +356,7 @@ export function buildUiSnapshot(w: WorldState, sinceAlertId: number): UiSnapshot
       owner: u.owner,
       loc: u.loc,
       moving: u.path.length > 0,
+      awaitingOccupation:awaitingHostileOccupation(w,u),
       nextProvince: u.path.length > 0 ? u.path[u.segIdx+1] : -1,
       segmentProgress: u.segProgress,
       segmentDays: u.segDays,

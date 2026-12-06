@@ -269,7 +269,7 @@ export class EngineClient {
    * FIFO in the Worker remains authoritative. An in-flight day or mixed queue
    * leaves the order pending; never retry or advance a day automatically.
    */
-  directTacticalOrder(cmdType:'travelUnits'|'redirectUnits'|'haltUnits'|'attackUnits'|'appendTravelWaypoint',p:Record<string,unknown>):boolean{
+  directTacticalOrder(cmdType:'travelUnits'|'redirectUnits'|'haltUnits'|'attackUnits'|'attackMarchUnits'|'appendTravelWaypoint',p:Record<string,unknown>):boolean{
     if(!this.worker||this.loading)return false;
     const st=appStore.get();
     if(st.pendingCommands>0)return false;

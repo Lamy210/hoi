@@ -7,7 +7,7 @@ import type { TemplateStats } from '../military/templateStats';
 import { deriveStream } from '../core/rng';
 import { addAlert, atWar, effectiveSupply, type Unit, type WorldState } from '../core/state';
 import { registerSystem } from '../core/scheduler';
-import { tickMovement } from './movement';
+import { tickMovement,isCombatPresent } from './movement';
 import { reinforceIdleUnits } from './reinforcement';
 import { weatherAttackMod, weatherOrgMod } from './weather';
 import { commanderMod, commanderTrait, releaseCommander } from '../military/commanders';
@@ -116,8 +116,7 @@ interface Sides {
 function gatherBattles(w: WorldState): Map<number, Sides> {
   const map = new Map<number, Sides>();
   for (const u of w.units) {
-    if (u.destroyed) continue;
-    if (u.path.length > 0) continue; // 移動中は戦闘不参加
+    if (!isCombatPresent(w,u)) continue;
     const ctrl = w.prov.controller[u.loc];
     if (u.owner === ctrl) {
       const s = map.get(u.loc) ?? { attackers: [], defenders: [] };

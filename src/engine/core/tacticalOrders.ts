@@ -4,7 +4,7 @@ import {runAtomicTick} from './tickTransaction';
 import type {WorldState} from './state';
 import {isCurrentRuleset} from './ruleset';
 
-const tactical=new Set(['travelUnits','redirectUnits','haltUnits','attackUnits','appendTravelWaypoint']);
+const tactical=new Set(['travelUnits','redirectUnits','haltUnits','attackUnits','attackMarchUnits','appendTravelWaypoint']);
 export function commitTacticalOrders(w:WorldState):number{
   if(!isCurrentRuleset(w.runtime.rulesetVersion))throw new Error('world ruleset does not match engine');
   const commands=w.runtime.commandsSinceLastTick;
