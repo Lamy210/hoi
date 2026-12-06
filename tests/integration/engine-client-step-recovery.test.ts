@@ -53,7 +53,7 @@ describe('EngineClient step acknowledgement',()=>{
       expect(client.directTacticalOrder('travelUnits',p)).toBe(true);
       expect(worker.messages.slice(-2)).toEqual([
         {type:'command',cmdType:'travelUnits',p},
-        {type:'applyTacticalOrders',sinceAlertId:0}
+        {type:'applyTacticalOrders',sinceAlertId:0,deferMixed:true}
       ]);
       expect(client.directTacticalOrder('haltUnits',{units:[1]})).toBe(false);
       expect(client.step(1,0)).toBe(false);
@@ -61,8 +61,29 @@ describe('EngineClient step acknowledgement',()=>{
       expect(appStore.get()).toMatchObject({pendingCommands:0,snap:{tick:0}});
       appStore.set({speed:4});
       expect(client.directTacticalOrder('haltUnits',{units:[1]})).toBe(true);
+      expect(worker.messages.at(-1)).toMatchObject({type:'applyTacticalOrders',deferMixed:true});
+      expect(worker.messages.filter(m=>m.type==='applyTacticalOrders')).toHaveLength(2);
+    }finally{client.dispose();}
+  });
+  it('commits a running direct order after an in-flight batch without duplicate dispatch',async()=>{
+    const pack=await loadTestPack(),engine=createEngine(pack,opts),client=new EngineClient();
+    try{
+      await client.startGame(pack,opts);
+      const worker=fake.FakeWorker.latest,snap=engine.getUiSnapshot(0);
+      appStore.set({speed:4});
+      expect(client.stepHours(16,0)).toBe(true);
+      expect(client.directTacticalOrder('haltUnits',{units:[1]})).toBe(true);
       expect(worker.messages.at(-1)).toMatchObject({type:'command',cmdType:'haltUnits'});
+      expect(client.stepHours(16,0)).toBe(false);
+      worker.emit({type:'snapshot',snap,stepComplete:true,appliedPlayerCommands:0});
+      expect(worker.messages.at(-1)).toMatchObject({type:'applyTacticalOrders',deferMixed:true});
+      expect(client.stepHours(16,0)).toBe(false);
+      // Mixed queue can defer the order; no spin or resubmission.
+      worker.emit({type:'snapshot',snap,stepComplete:true,appliedPlayerCommands:0});
       expect(worker.messages.filter(m=>m.type==='applyTacticalOrders')).toHaveLength(1);
+      expect(worker.messages.filter(m=>m.type==='command')).toHaveLength(1);
+      expect(appStore.get()).toMatchObject({speed:4,pendingCommands:1});
+      expect(client.stepHours(16,0)).toBe(true);
     }finally{client.dispose();}
   });
   it('uses the same in-flight barrier for hourly movement',async()=>{

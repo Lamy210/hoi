@@ -166,6 +166,7 @@ export class EngineClient {
   private requests = new Map<number, PendingRequest>();
   private loading = false;
   private stepping = false;
+  private directCommitPending=false;
   onSnapshotHook: (() => void) | null = null;
 
   async startGame(pack: Pack, opts: GameOptions): Promise<void> {
@@ -211,6 +212,10 @@ export class EngineClient {
       appStore.set({ snap, alertLog, ...(rejections.length ? {commandRejections: [...st.commandRejections, ...rejections].slice(-10)} : {}), lastAlertId: snap.lastAlertId, pendingCommands: Math.max(0, st.pendingCommands - (m.appliedPlayerCommands ?? 0)),
         ...(stepComplete && m.error ? { speed: 0, statusMessage: String(m.error) } :
           m.warning ? { statusMessage: String(m.warning) } : {}) });
+      if(stepComplete&&this.directCommitPending){
+        this.directCommitPending=false;
+        if(!m.error&&appStore.get().pendingCommands>0)this.applyTacticalOrders(true);
+      }
       // An unrelated read-only snapshot must not release a step in flight.
       if (!this.stepping) this.onSnapshotHook?.();
     } else if (m.type === 'autosave') {
@@ -265,26 +270,25 @@ export class EngineClient {
     appStore.set({ pendingCommands: appStore.get().pendingCommands + 1 });
   }
 
-  /** Direct map orders auto-commit while paused if there is no earlier UI order.
-   * FIFO in the Worker remains authoritative. An in-flight day or mixed queue
-   * leaves the order pending; never retry or advance a day automatically.
-   */
+  /** Auto-commit a direct order at the next available Worker boundary.
+   * A mixed queue remains FIFO; never resubmit the command or advance time. */
   directTacticalOrder(cmdType:'travelUnits'|'redirectUnits'|'haltUnits'|'attackUnits'|'attackMarchUnits'|'syncTravelUnits'|'withdrawUnits'|'appendTravelWaypoint',p:Record<string,unknown>):boolean{
     if(!this.worker||this.loading)return false;
     const st=appStore.get();
     if(st.pendingCommands>0)return false;
     try{this.command(cmdType,p);}
     catch(error){appStore.set({statusMessage:String(error),speed:0});return false;}
-    if(st.speed===0&&!this.stepping)this.applyTacticalOrders();
+    if(this.stepping)this.directCommitPending=true;
+    else this.applyTacticalOrders(true);
     return true;
   }
 
   /** Use the same in-flight barrier as a day step, without advancing game time. */
-  applyTacticalOrders():boolean{
+  applyTacticalOrders(automatic=false):boolean{
     const st=appStore.get();
-    if(!this.worker||this.loading||this.stepping||st.speed!==0||!st.pendingCommands)return false;
+    if(!this.worker||this.loading||this.stepping||(!automatic&&st.speed!==0)||!st.pendingCommands)return false;
     this.stepping=true;
-    try{this.send({type:'applyTacticalOrders',sinceAlertId:st.lastAlertId});return true;}
+    try{this.send({type:'applyTacticalOrders',sinceAlertId:st.lastAlertId,...(automatic?{deferMixed:true}:{})});return true;}
     catch(error){this.stepping=false;appStore.set({statusMessage:String(error),speed:0});return false;}
   }
 
@@ -386,6 +390,7 @@ export class EngineClient {
     this.worker = null;
     this.loading = false;
     this.stepping = false;
+    this.directCommitPending=false;
     for (const p of this.requests.values()) {
       clearTimeout(p.timer);
       p.reject(new Error('Worker disposed'));

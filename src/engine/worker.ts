@@ -3,7 +3,7 @@
 import { createEngine, type Engine, type TraceRequest } from './engine';
 import { civilFromDays } from './clock/date';
 import { runTickBatch,runHourBatch } from './core/tickBatch';
-import {commitTacticalOrders} from './core/tacticalOrders';
+import {commitTacticalOrders,canCommitTacticalOrders} from './core/tacticalOrders';
 import { previewTemplate } from './military/templateStats';
 import {previewMovement} from './military/movementPreview';
 import {diagnoseGarrisonRoutes} from './military/garrisonRouteDiagnostics';
@@ -56,7 +56,9 @@ self.onmessage = async (ev: MessageEvent) => {
       case 'applyTacticalOrders': {
         if(!engine)throw new Error('Engine not initialized');
         let appliedPlayerCommands=0,error:string|undefined;
-        try{appliedPlayerCommands=commitTacticalOrders(engine.world);}catch(err){error=String(err);}
+        try{
+          if(!msg.deferMixed||canCommitTacticalOrders(engine.world))appliedPlayerCommands=commitTacticalOrders(engine.world);
+        }catch(err){error=String(err);}
         post({type:'snapshot',snap:engine.getUiSnapshot(msg.sinceAlertId??0),stepComplete:true,completedTicks:0,appliedPlayerCommands,error});
         break;
       }
