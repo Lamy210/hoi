@@ -7,7 +7,7 @@ import type { TemplateStats } from '../military/templateStats';
 import { deriveStream } from '../core/rng';
 import { addAlert, atWar, effectiveSupply, type Unit, type WorldState } from '../core/state';
 import { registerSystem } from '../core/scheduler';
-import { tickMovement,isCombatPresent } from './movement';
+import { tickMovement,isCombatPresent,isWithdrawing,safeWithdrawalDestination } from './movement';
 import { reinforceIdleUnits } from './reinforcement';
 import { weatherAttackMod, weatherOrgMod } from './weather';
 import { commanderMod, commanderTrait, releaseCommander } from '../military/commanders';
@@ -216,7 +216,7 @@ function resolveBattle(w: WorldState, provIdx: number, sides: Sides, engagedUnit
   // 撤退判定（org < 20%）
   for (const u of [...frontA, ...frontD]) {
     if (u.destroyed || u.encircled) continue;
-    if (u.org < RETREAT_ORG) {
+    if (u.org < RETREAT_ORG && !isWithdrawing(u)) {
       retreatUnit(w, u);
     }
   }
@@ -232,8 +232,7 @@ export function chooseRetreatProvince(w: WorldState, u: Unit): number | null {
   for (let i = w.adj.offsets[u.loc]; i < w.adj.offsets[u.loc + 1]; i++) {
     if (w.adj.strait[i]) continue;
     const p = w.adj.targets[i];
-    if (w.prov.controller[p] !== u.owner) continue;
-    if (w.units.some(x => !x.destroyed && x.loc === p && atWar(w, u.owner, x.owner))) continue;
+    if (!safeWithdrawalDestination(w,u,p)) continue;
     let enemyBorders = 0;
     for (let j = w.adj.offsets[p]; j < w.adj.offsets[p + 1]; j++) {
       if (!w.adj.strait[j] && atWar(w, u.owner, w.prov.controller[w.adj.targets[j]])) enemyBorders++;
@@ -256,6 +255,7 @@ function retreatUnit(w: WorldState, u: Unit): void {
     return;
   }
   u.loc = best;
+  delete u.withdrawalTarget;delete u.departureTick;
   u.path = [];
   u.segIdx = 0;
   u.segProgress = 0;
@@ -270,7 +270,7 @@ function tickOccupation(w: WorldState, battles: Map<number, Sides>): void {
     if (!s) { w.occupancyTimer[p] = 0; w.occupierCandidate[p] = -1; continue; }
     // Battle resolution can destroy or retreat units before occupation is evaluated.
     const defendersPresent = s.defenders.some(u => !u.destroyed && u.loc === p);
-    const survivingAttackers = s.attackers.filter(u => !u.destroyed && !u.encircled && u.loc === p && atWar(w, u.owner, ctrl));
+    const survivingAttackers = s.attackers.filter(u => !u.destroyed && !u.encircled && !isWithdrawing(u) && u.loc === p && atWar(w, u.owner, ctrl));
     const attackersPresent = survivingAttackers.length > 0;
     if (defendersPresent || !attackersPresent) {
       w.occupancyTimer[p] = 0;

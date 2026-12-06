@@ -8,6 +8,7 @@ import { issuerCountry, registerCommand } from './core/command';
 import { addAlert, atWar, type Cmd, type TreatyType, type WorldState } from './core/state';
 import { getEdge } from './map/adjacency';
 import {planSynchronizedTravel} from './military/synchronizedTravel';
+import {planManualWithdrawal} from './military/manualWithdrawal';
 import { findPath, segmentDays, planMovementEdit,planTravelWaypoint,planOffensiveMarch } from './systems/movement';
 import { applyRelationDelta, endWar, startWar, warScoreFor } from './military/war';
 import { UNIT_MAX_ART_EQUIPMENT, UNIT_MAX_INF_EQUIPMENT, UNIT_MAX_MANPOWER } from './scenario/unitCosts';
@@ -1063,7 +1064,7 @@ export function registerAllCommands(): void {
       const target=kind==='haltUnits'?null:p.target as number;
       for(const id of p.units as number[]){
         const u=w.units.find(x=>x.id===id)!;
-        delete u.departureTick;
+        delete u.departureTick;delete u.withdrawalTarget;
         Object.assign(u,planMovementEdit(w,u,target)!);
         if(issuer==='player')u.manualHold=true;
       }
@@ -1086,7 +1087,7 @@ export function registerAllCommands(): void {
       return null;
     },
     apply(w,p){
-      for(const id of p.units as number[]){const u=w.units.find(x=>x.id===id)!;delete u.departureTick;Object.assign(u,planTravelWaypoint(w,u,p.target as number)!);u.manualHold=true;}
+      for(const id of p.units as number[]){const u=w.units.find(x=>x.id===id)!;delete u.departureTick;delete u.withdrawalTarget;Object.assign(u,planTravelWaypoint(w,u,p.target as number)!);u.manualHold=true;}
     },
   });
 
@@ -1120,6 +1121,24 @@ export function registerAllCommands(): void {
     },
   });
 
+  registerCommand('withdrawUnits',{
+    validate(w,p,issuer){
+      if(issuer!=='player')return 'badIssuer';
+      const ids=p.units;
+      if(!Array.isArray(ids)||!ids.length||ids.length>256||!ids.every(Number.isSafeInteger)||new Set(ids).size!==ids.length)return 'badParams';
+      for(const id of ids){
+        const u=w.units.find(x=>x.id===id&&!x.destroyed&&x.owner===w.playerCountry);
+        if(!u)return 'notYourUnit';
+        if(!w.runtime.activeBattles.has(u.loc)||u.encircled||u.withdrawalTarget!==undefined)return 'unitBusy';
+        if(!planManualWithdrawal(w,u))return 'noSafeRetreat';
+      }
+      return null;
+    },
+    apply(w,p){
+      const plans=(p.units as number[]).map(id=>{const u=w.units.find(x=>x.id===id)!;return {u,plan:planManualWithdrawal(w,u)!};});
+      for(const {u,plan} of plans){delete u.departureTick;Object.assign(u,plan);u.manualHold=true;}
+    },
+  });
   registerCommand('syncTravelUnits',{
     validate(w,p,issuer){return issuer==='player'?planSynchronizedTravel(w,p.units,p.target).reason:'badIssuer';},
     apply(w,p){
