@@ -107,3 +107,34 @@ test('自動速度1で日内時刻が進み停止後は維持される',async({p
     return before===await page.getByTestId('game-hour').innerText();
   }).toBe(true);
 });
+
+test('港湾輸送モードで時間を伴う輸送を確定できる',async({page})=>{
+  await page.goto('/hoi/');
+  await page.getByTestId('btn-new-game').click();
+  await page.getByTestId('btn-to-country').click();
+  await page.getByTestId('country-JPN').click();
+  await page.getByTestId('btn-start').click();
+  await expect(page.getByTestId('map-zoom-in')).toBeEnabled({timeout:30000});
+  await page.getByTestId('roster-mode-list').click();
+  const row=page.getByTestId('unit-roster').locator('[data-location="JP-27"]').first();
+  const id=await row.getAttribute('data-unit-id');
+  if(!id)throw new Error('Missing embarkation division');
+  const selected=page.getByTestId('unit-roster-'+id);
+  await selected.click();
+  await page.getByTestId('special-travel-mode').selectOption('sea');
+  const destination=page.getByTestId('move-destination');
+  const value=await destination.locator('option').evaluateAll(options=>(options.find(o=>o.textContent?.includes('(JP-13)')) as HTMLOptionElement|undefined)?.value);
+  if(!value)throw new Error('Missing destination port');
+  await destination.selectOption(value);
+  await expect(page.getByTestId('destination-movement-preview')).toContainText('予定：約');
+  await expect(page.getByTestId('destination-movement-preview')).toContainText(/\d{2}:00/);
+  await page.getByTestId('confirm-move').click();
+  await expect(selected).toContainText('海上輸送');
+  await expect(page.getByTestId('pending-orders')).toHaveCount(0);
+  await expect(selected).toHaveAttribute('data-location','JP-27');
+  await expect(page.getByTestId('halt-selected')).toBeDisabled();
+  await page.getByTestId('btn-step-hour').click();
+  await expect(page.getByTestId('game-hour')).toHaveText('01:00');
+  await expect(selected).toHaveAttribute('data-location','JP-27');
+  await expect(page.getByTestId('unit-arrival-eta')).toContainText('残り約');
+});
