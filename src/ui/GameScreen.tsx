@@ -968,7 +968,7 @@ export function GameScreen() {
           {lang==='ja'?'ドラッグで師団を囲む · Ctrl/⌘/Shift:追加 · Alt:除外 · 最大256師団 · Esc:終了':
             'Drag around divisions · Ctrl/⌘/Shift: add · Alt: remove · max 256 · Esc: exit'}
         </div>}
-        {chosen.length>0&&!attackMode&&!moveMode&&!marqueeMode&&!frontDraft&&frontTargetId===null&&<div className="direct-order-hint" role="status" data-testid="direct-order-hint">{lang==='ja'?`${chosen.length}師団選択中 · 右クリックで移動／攻撃（停止中は即時適用） · Shift+右クリックで経由地 · Hで停止`:`${chosen.length} selected · Right-click move / attack (auto-apply while paused) · Shift+right-click waypoint · H halt`}{st.pendingCommands>0&&(lang==='ja'?' · 命令適用待ち':' · Orders pending')}</div>}
+        {chosen.length>0&&!attackMode&&!moveMode&&!marqueeMode&&!frontDraft&&frontTargetId===null&&<div className="direct-order-hint" role="status" data-testid="direct-order-hint">{lang==='ja'?`${chosen.length}師団選択中 · 右クリックで移動／攻撃（次の命令境界で適用） · Shift+右クリックで経由地 · Hで停止`:`${chosen.length} selected · Right-click move / attack (next command boundary) · Shift+right-click waypoint · H halt`}{st.pendingCommands>0&&(lang==='ja'?' · 命令適用待ち':' · Orders pending')}</div>}
         {attackMode&&<div className="map-marquee-hint attack-preview-hint" role="status" data-testid="attack-preview-hint">
           {lang==='ja'?`攻撃候補 ${attackTargets.length}州：照準マークの州を選択（Escで取消）`:`${attackTargets.length} attack candidates: choose a marked province (Esc to cancel)`}
           <br/><small>{lang==='ja'?'選択中の全師団に共通する候補です。命令確定時に再検証されます。':'Candidates are shared by all selected divisions. Orders are revalidated on application.'}</small>

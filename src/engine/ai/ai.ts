@@ -159,6 +159,11 @@ export function aiThink(w: WorldState, c: number): void {
   } else {
     // 平時: 敵対国（関係<-30）との国境に駐屯を1部隊ずつ（週3命令まで）
     let orders = 0;
+    // Reserve intended assignments in local memory, never a fake path [-1].
+    const pending=w.runtime.commandsSinceLastTick.filter(x=>x.issuer==='ai:'+c&&(x.type==='moveUnits'||x.type==='travelUnits'));
+    const assigned=new Set(pending.flatMap(x=>Array.isArray(x.p.units)?x.p.units as number[]:[]));
+    const targets=new Set(pending.map(x=>x.p.target));
+    for(const u of myUnits)if(u.path.length)targets.add(u.path[u.path.length-1]);
     for (let p = 0; p < w.prov.count && orders < 3; p++) {
       if (w.prov.controller[p] !== c) continue;
       let hostile = false;
@@ -167,13 +172,13 @@ export function aiThink(w: WorldState, c: number): void {
         if (o !== c && o >= 0 && getRelationValue(w, c, o) < -30) hostile = true;
       }
       if (!hostile) continue;
-      if (unitsIn(w, p, c).length >= 1) continue;
-      const idle = myUnits.filter((u) => u.path.length === 0 && !u.encircled)[0];
-      if (!idle) break;
-      const path = findPath(w, idle.loc, p, c);
-      if (path) {
-        aiCmd(w, 'ai:' + c, 'moveUnits', { units: [idle.id], target: p });
-        idle.path = [-1];
+      if (targets.has(p)||unitsIn(w, p, c).length >= 1) continue;
+      const available=myUnits.filter(u=>!assigned.has(u.id)&&!u.path.length&&!u.encircled&&!u.manualHold&&!w.runtime.activeBattles.has(u.loc));
+      if(!available.length)break;
+      const idle=available.map(u=>({u,path:findPath(w,u.loc,p,c,false,true)})).filter(x=>x.path!==null).sort((a,b)=>a.path!.length-b.path!.length||a.u.id-b.u.id)[0]?.u;
+      if (idle) {
+        aiCmd(w, 'ai:' + c, 'travelUnits', { units: [idle.id], target: p });
+        assigned.add(idle.id);targets.add(p);
         orders++;
         log(w, c, 'military-garrison', ['hold', 'garrison:' + provName(p)], [0, 1], 'garrison', '敵対国境');
       }
