@@ -118,34 +118,47 @@ export function registerMovementSystem(): void {
   // 単独登録は不要のため空実装（systems/index.tsでは呼ばない）。
 }
 
-/** 日次移動進行。到着時の戦闘判定はcombatシステムが行う。 */
-export function tickMovement(w: WorldState): void {
-  for (const u of w.units) {
-    if (u.destroyed || u.encircled) continue;
-    if (u.path.length === 0 || u.segIdx >= u.path.length - 1) continue;
-    // Re-check today's access before an edge can be traversed (e.g. peace or access revoked).
-    const next = u.path[u.segIdx + 1], ctrl = w.prov.controller[next];
-    if (ctrl !== u.owner && !atWar(w, u.owner, ctrl) &&
-        !activeTreatyBetween(w, u.owner, ctrl, 'access') && !isAllied(w, u.owner, ctrl)) {
-      u.path = []; u.segIdx = 0; u.segProgress = 0; u.segDays = 0;
-      continue;
-    }
-    u.segProgress += 1;
-    if (u.segProgress >= u.segDays) {
-      // セグメント完了 → 次州へ到着
-      u.loc = u.path[u.segIdx + 1];
-      u.segIdx++;
-      u.segProgress = 0;
-      if (u.segIdx >= u.path.length - 1) {
-        u.path = [];
-        u.segDays = 0;
-      } else {
-        u.segDays = segmentDays(w, u.path[u.segIdx], u.path[u.segIdx + 1],u);
-      }
-    }
-  }
+/** True only for a non-hostile edge; combat must observe hostile arrivals before any onward movement. */
+export function isPeacefulMovementEdge(w:WorldState,owner:number,from:number,to:number):boolean{
+  // Until combat is subdaily, simultaneous enemy arrivals are not observable
+  // at intermediate friendly provinces. Conservatively isolate every edge for a belligerent.
+  return !w.wars.some(war=>war.status!=='ended'&&(war.aggressor===owner||war.defender===owner))&&
+    !atWar(w,owner,w.prov.controller[from])&&!atWar(w,owner,w.prov.controller[to]);
 }
-
+const MOVEMENT_EPSILON=1e-10;
+/** Advance one division using a bounded time budget in days. Hour slices may use 1/24.
+ * No carry across hostile edges: the caller must resolve combat/occupation at that boundary.
+ * Does not apply combat, economy or calendar time.
+ */
+export function advanceMovementSlice(w:WorldState,u:Unit,budgetDays:number):{usedDays:number;combatBoundary:boolean}{
+  if(!Number.isFinite(budgetDays)||budgetDays<0||budgetDays>1)throw new Error('invalid movement time budget');
+  let remaining=budgetDays,combatBoundary=false;
+  if(u.destroyed||u.encircled)return {usedDays:0,combatBoundary:false};
+  while(remaining>MOVEMENT_EPSILON&&u.path.length&&u.segIdx<u.path.length-1){
+    const from=u.loc,to=u.path[u.segIdx+1];
+    if(!canEnterProvince(w,to,u.owner,true)){
+      u.path=[];u.segIdx=0;u.segProgress=0;u.segDays=0;break;
+    }
+    if(!Number.isFinite(u.segDays)||u.segDays<=0||!Number.isFinite(u.segProgress)||u.segProgress<0)
+      throw new Error('invalid movement segment');
+    const peaceful=isPeacefulMovementEdge(w,u.owner,from,to);
+    const needed=Math.max(0,u.segDays-u.segProgress);
+    if(needed>remaining+MOVEMENT_EPSILON){u.segProgress+=remaining;remaining=0;break;}
+    remaining=Math.max(0,remaining-needed);
+    u.loc=to;u.segIdx++;u.segProgress=0;
+    if(u.segIdx>=u.path.length-1){u.path=[];u.segDays=0;}
+    else u.segDays=segmentDays(w,u.path[u.segIdx],u.path[u.segIdx+1],u);
+    if(!peaceful){combatBoundary=true;break;}
+    if(u.path.length&&!isPeacefulMovementEdge(w,u.owner,u.loc,u.path[u.segIdx+1]))break;
+  }
+  return {usedDays:budgetDays-remaining,combatBoundary};
+}
+/** Daily production adapter. Peaceful routes conserve unused fractional travel time.
+ * Hostile arrivals still stop at the existing daily combat boundary.
+ */
+export function tickMovement(w:WorldState):void{
+  for(const u of w.units)advanceMovementSlice(w,u,1);
+}
 
 /** Append a peaceful waypoint without replacing an existing committed segment. */
 export function planTravelWaypoint(w:WorldState,u:Unit,target:number):MovementEdit|null{
