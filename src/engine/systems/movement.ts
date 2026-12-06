@@ -143,7 +143,7 @@ export function isWithdrawing(u:Unit):boolean{
   return u.withdrawalTarget!==undefined&&u.path.length===2&&u.segIdx===0&&u.path[0]===u.loc&&u.path[1]===u.withdrawalTarget;
 }
 export function isCombatPresent(w:WorldState,u:Unit):boolean{
-  return !u.destroyed&&(u.path.length===0||awaitingHostileOccupation(w,u)||waitingForDeparture(w,u)||isWithdrawing(u));
+  return !u.destroyed&&(u.path.length===0||awaitingHostileOccupation(w,u)||waitingForDeparture(w,u)||isWithdrawing(u)||!!w.subdayBoundary?.includes(u.id));
 }
 export function planOffensiveMarch(w:WorldState,u:Unit,target:number):MovementEdit|null{
   if(!Number.isInteger(target)||target<0||target>=w.prov.count||!atWar(w,u.owner,w.prov.controller[target]))return null;
@@ -157,7 +157,7 @@ const MOVEMENT_EPSILON=1e-10;
  * No carry across hostile edges: the caller must resolve combat/occupation at that boundary.
  * Does not apply combat, economy or calendar time.
  */
-export function advanceMovementSlice(w:WorldState,u:Unit,budgetDays:number):{usedDays:number;combatBoundary:boolean}{
+export function advanceMovementSlice(w:WorldState,u:Unit,budgetDays:number,dayTick=w.tick):{usedDays:number;combatBoundary:boolean}{
   if(!Number.isFinite(budgetDays)||budgetDays<0||budgetDays>1)throw new Error('invalid movement time budget');
   let remaining=budgetDays,combatBoundary=false;
   const withdrawing=isWithdrawing(u);
@@ -171,7 +171,7 @@ export function advanceMovementSlice(w:WorldState,u:Unit,budgetDays:number):{use
       delete u.departureTick;u.path=[];u.segIdx=0;u.segProgress=0;u.segDays=0;
       return {usedDays:0,combatBoundary:false};
     }
-    if(waitingForDeparture(w,u))return {usedDays:0,combatBoundary:false};
+    if(u.path.length&&dayTick<=u.departureTick)return {usedDays:0,combatBoundary:false};
     delete u.departureTick;
   }
   if(u.destroyed||u.encircled||(!withdrawing&&awaitingHostileOccupation(w,u)))return {usedDays:0,combatBoundary:awaitingHostileOccupation(w,u)};
@@ -197,8 +197,24 @@ export function advanceMovementSlice(w:WorldState,u:Unit,budgetDays:number):{use
 /** Daily production adapter. Peaceful routes conserve unused fractional travel time.
  * Hostile arrivals still stop at the existing daily combat boundary.
  */
+/** Partial-day movement; keep an arrival at a combat boundary stationary
+ * until the daily battle/occupation phase. IDs persist through save/load. */
+export function tickSubdayMovement(w:WorldState,budgetDays:number,dayTick:number):void{
+  const arrived=new Set(w.subdayBoundary??[]),travelled=new Set(w.subdayTravelled??[]);
+  for(const u of w.units){
+    if(u.destroyed||arrived.has(u.id))continue;
+    const before=u.loc;
+    const result=advanceMovementSlice(w,u,budgetDays,dayTick);
+    if(result.usedDays>0||u.loc!==before)travelled.add(u.id);
+    if(result.combatBoundary&&u.loc!==before){arrived.add(u.id);travelled.add(u.id);}
+  }
+  w.subdayTravelled=[...travelled].sort((a,b)=>a-b);
+  w.subdayBoundary=[...arrived].sort((a,b)=>a-b);
+}
 export function tickMovement(w:WorldState):void{
-  for(const u of w.units)advanceMovementSlice(w,u,1);
+  const hour=w.hourOfDay??0;
+  if(hour>0)tickSubdayMovement(w,(24-hour)/24,w.tick);
+  else for(const u of w.units)advanceMovementSlice(w,u,1);
 }
 
 /** Append a peaceful waypoint without replacing an existing committed segment. */

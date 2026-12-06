@@ -198,6 +198,10 @@ export interface WorldState {
   difficulty: 0 | 1 | 2; // easy / normal / hard
   playerCountry: number; // プレイヤーが操作する国家（AI対象外）
   tick: number;
+  /** Completed hours in the current day (0..23). Absent at old/day-boundary states. */
+  hourOfDay?:number;
+  subdayTravelled?:number[];
+  subdayBoundary?:number[];
   epochDays: number; // epochのdaysFromCivil値
   daysPerMonth: number;
 

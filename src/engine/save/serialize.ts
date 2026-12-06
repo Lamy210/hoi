@@ -21,7 +21,7 @@ import {portCapacitiesFromPack} from '../naval/portDefense';
 import { packFingerprint, scenarioFingerprint } from '../scenario/loader';
 import type { Pack } from '../scenario/types';
 
-export const SAVE_SCHEMA_VERSION = 25;
+export const SAVE_SCHEMA_VERSION = 26;
 
 export interface SaveHeader {
   v: number;
@@ -60,6 +60,7 @@ export function savePayloadChecksum(header: SaveHeader, stores: Record<string, u
 function packStores(w: WorldState): Record<string, unknown> {
   return {
     tick: w.tick,
+    ...(w.hourOfDay?{hourOfDay:w.hourOfDay,subdayTravelled:w.subdayTravelled??[],subdayBoundary:w.subdayBoundary??[]}:{}),
     difficulty: w.difficulty,
     playerCountry: w.playerCountry,
     epochDays: w.epochDays,
@@ -202,7 +203,7 @@ function deserializeWorldInternal(buf: Uint8Array, pack: Pack): LoadResult {
   if (!isRecord(blob)) return { world: null, violations: ['invalid save root'] };
   const h = blob.header;
   if (!isRecord(h)) return { world: null, violations: ['header missing or invalid'] };
-  if (h.v !== SAVE_SCHEMA_VERSION && h.v !== 24 && h.v !== 23 && h.v !== 22 && h.v !== 21 && h.v !== 20 && h.v !== 19 && h.v !== 18 && h.v !== 17 && h.v !== 16 && h.v !== 15 && h.v !== 14 && h.v !== 13 && h.v !== 12 && h.v !== 11 && h.v !== 10 && h.v !== 9 && h.v !== 8 && h.v !== 7 && h.v !== 6 && h.v !== 5 && h.v !== 4) violations.push('unsupported save version: ' + h.v);
+  if (h.v !== SAVE_SCHEMA_VERSION && h.v !== 25 && h.v !== 24 && h.v !== 23 && h.v !== 22 && h.v !== 21 && h.v !== 20 && h.v !== 19 && h.v !== 18 && h.v !== 17 && h.v !== 16 && h.v !== 15 && h.v !== 14 && h.v !== 13 && h.v !== 12 && h.v !== 11 && h.v !== 10 && h.v !== 9 && h.v !== 8 && h.v !== 7 && h.v !== 6 && h.v !== 5 && h.v !== 4) violations.push('unsupported save version: ' + h.v);
   if (h.schema !== 'orbis-save') violations.push('unknown schema: ' + h.schema);
   // v4–22 have no authenticated ruleset identity. Preserve their existing
   // development migration path; if a version is supplied, never ignore it.
@@ -240,6 +241,10 @@ function deserializeWorldInternal(buf: Uint8Array, pack: Pack): LoadResult {
   }
   if (s.tick !== h.tick || s.epochDays !== h.epochDays || s.playerCountry !== h.playerCountry || s.difficulty !== h.difficulty) {
     return { world: null, violations: ['header and stores mismatch'] };
+  }
+  if(s.hourOfDay!==undefined||s.subdayTravelled!==undefined||s.subdayBoundary!==undefined){
+    const validIds=(ids:unknown):ids is number[]=>Array.isArray(ids)&&ids.length<=s.units.length&&ids.every((id,j)=>Number.isSafeInteger(id)&&id>0&&(j===0||ids[j-1]<id)&&s.units.some((u:any)=>u.id===id));
+    if(h.v<26||!Number.isInteger(s.hourOfDay)||s.hourOfDay<1||s.hourOfDay>23||!validIds(s.subdayTravelled)||!validIds(s.subdayBoundary)||!s.subdayBoundary.every((id:number)=>s.subdayTravelled.includes(id)))return {world:null,violations:['invalid subday clock']};
   }
   if (h.v === 4 && (s.trainingQueue !== undefined || (Array.isArray(s.units) && s.units.some((u: any) => u?.templateId !== undefined)))) return { world: null, violations: ['v4 contains v5 data'] };
   if (h.v >= 5 && !Array.isArray(s.trainingQueue)) return { world: null, violations: ['training queue missing'] };
@@ -402,6 +407,8 @@ function deserializeWorldInternal(buf: Uint8Array, pack: Pack): LoadResult {
     difficulty: h.difficulty as 0 | 1 | 2,
     playerCountry: h.playerCountry,
     tick: s.tick,
+    hourOfDay:s.hourOfDay??0,
+    subdayTravelled:s.subdayTravelled??[],subdayBoundary:s.subdayBoundary??[],
     epochDays: s.epochDays,
     daysPerMonth: s.daysPerMonth,
     prov: {

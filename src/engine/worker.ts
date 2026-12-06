@@ -60,6 +60,16 @@ self.onmessage = async (ev: MessageEvent) => {
         post({type:'snapshot',snap:engine.getUiSnapshot(msg.sinceAlertId??0),stepComplete:true,completedTicks:0,appliedPlayerCommands,error});
         break;
       }
+      case 'stepHour': {
+        if(!engine)throw new Error('Engine not initialized');
+        const before=engine.world.tick;
+        const pending=engine.world.runtime.commandsSinceLastTick.filter(c=>c.issuer==='player').length;
+        let error:string|undefined;
+        try{engine.stepHour();}catch(err){error=String(err);}
+        const completedTicks=engine.world.tick-before;
+        post({type:'snapshot',snap:engine.getUiSnapshot(msg.sinceAlertId??0),stepComplete:true,completedTicks,appliedPlayerCommands:completedTicks?pending:0,error});
+        break;
+      }
       case 'step': {
         if (!engine) throw new Error('Engine not initialized');
         const result = runTickBatch(engine, msg.ticks === undefined ? 1 : msg.ticks);
@@ -136,7 +146,7 @@ self.onmessage = async (ev: MessageEvent) => {
         reply({ type: 'error', message: 'unknown message type: ' + msg.type });
     }
   } catch (err: any) {
-    reply({ type: 'error', message: String(err?.message ?? err), violations: err?.violations ?? undefined, stepFatal: msg.type === 'step' || msg.type === 'applyTacticalOrders' });
+    reply({ type: 'error', message: String(err?.message ?? err), violations: err?.violations ?? undefined, stepFatal: msg.type === 'step' || msg.type === 'stepHour' || msg.type === 'applyTacticalOrders' });
   }
 };
 

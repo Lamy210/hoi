@@ -37,6 +37,12 @@ export function hashWorld(w: WorldState, legacy = false, includeHierarchy = true
   h = mixInt(h, w.seed);
   h = mixInt(h, w.difficulty);
   h = mixInt(h, w.tick);
+  if(w.hourOfDay){
+    h=mixStr(h,'subday-clock');h=mixInt(h,w.hourOfDay);
+    for(const ids of [w.subdayTravelled??[],w.subdayBoundary??[]]){
+      h=mixInt(h,ids.length);for(const id of ids)h=mixFloat(h,id);
+    }
+  }
   h = mixInt(h, w.epochDays);
   h = mixInt(h, w.daysPerMonth);
 

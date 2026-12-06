@@ -70,12 +70,18 @@ test('師団を選択して地図の右クリックだけで移動を指示で�
   await expect(page.getByTestId('date')).toHaveText(date);
   await expect(selected).toHaveAttribute('data-location','JP-27');
   await expect(page.getByTestId('selected-movement-eta')).toContainText('残り約');
+  await expect(page.getByTestId('game-hour')).toHaveText('00:00');
+  await page.getByTestId('btn-step-hour').click();
+  await expect(page.getByTestId('game-hour')).toHaveText('01:00');
+  await expect(page.getByTestId('date')).toHaveText(date);
+  await expect.poll(async()=>Number(await page.getByTestId('moving-unit-'+id).getAttribute('data-motion-fraction'))).toBeGreaterThan(0);
   // Append a peaceful waypoint using the same direct gesture.
   await page.getByTestId('unit-marker-JP-13').click({button:'right',modifiers:['Shift']});
   await expect(page.getByTestId('pending-orders')).toHaveCount(0);
   await expect(page.getByTestId('date')).toHaveText(date);
   await page.keyboard.press('h');
-  await expect(selected).not.toContainText('移動先');
+  // H preserves an already-started segment after an hourly step.
+  await expect(selected).toContainText('手動優先');
   await expect(page.getByTestId('pending-orders')).toHaveCount(0);
   await expect(page.getByTestId('date')).toHaveText(date);
 });
