@@ -78,7 +78,7 @@ describe('hourly forecast',()=>{
     expect(activeMovementEstimate(w,u)?.hourly?.hours).toBe(18);
     expect(activeMovementEstimate(w,u)?.hourly?.arrivalDateTime.endsWith('06:00')).toBe(true);
   });
-  it('holds onward wartime movement until midnight and withholds ETA at an unresolved boundary',async()=>{
+  it('rounds wartime edges to hour boundaries and withholds ETA at an unresolved boundary',async()=>{
     const e=await createTestEngine(),w=e.world;
     const u=w.units.find(x=>x.owner===w.playerCountry&&x.loc===w.prov.id.indexOf('JP-27'))!;
     const route=findPath(w,u.loc,w.prov.id.indexOf('JP-04'),u.owner,false)!;
@@ -86,7 +86,7 @@ describe('hourly forecast',()=>{
     startWar(w,u.owner,w.units.find(x=>x.owner!==u.owner)!.owner,true);
     u.path=route.slice(0,3);u.segIdx=0;u.segProgress=0;u.segDays=.25;w.hourOfDay=8;
     const secondHours=Math.max(1,Math.ceil(segmentDays(w,route[1],route[2],u)*24-24e-10));
-    expect(estimateMovementHours(w,u,u)?.hours).toBe(16+secondHours);
+    expect(estimateMovementHours(w,u,u)?.hours).toBe(6+secondHours);
     w.subdayBoundary=[u.id];w.subdayTravelled=[u.id];
     expect(activeMovementEstimate(w,u)).toBeNull();
   });
