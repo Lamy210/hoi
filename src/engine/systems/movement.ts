@@ -134,8 +134,16 @@ export function awaitingHostileOccupation(w:WorldState,u:Unit):boolean{
 export function waitingForDeparture(w:WorldState,u:Unit):boolean{
   return u.path.length>0&&u.departureTick!==undefined&&w.tick<=u.departureTick;
 }
+export function safeWithdrawalDestination(w:WorldState,u:Unit,target:number):boolean{
+  const edge=getEdge(w,u.loc,target);
+  return !!edge&&!edge.strait&&w.prov.controller[target]===u.owner&&
+    !w.units.some(x=>!x.destroyed&&x.loc===target&&atWar(w,u.owner,x.owner));
+}
+export function isWithdrawing(u:Unit):boolean{
+  return u.withdrawalTarget!==undefined&&u.path.length===2&&u.segIdx===0&&u.path[0]===u.loc&&u.path[1]===u.withdrawalTarget;
+}
 export function isCombatPresent(w:WorldState,u:Unit):boolean{
-  return !u.destroyed&&(u.path.length===0||awaitingHostileOccupation(w,u)||waitingForDeparture(w,u));
+  return !u.destroyed&&(u.path.length===0||awaitingHostileOccupation(w,u)||waitingForDeparture(w,u)||isWithdrawing(u));
 }
 export function planOffensiveMarch(w:WorldState,u:Unit,target:number):MovementEdit|null{
   if(!Number.isInteger(target)||target<0||target>=w.prov.count||!atWar(w,u.owner,w.prov.controller[target]))return null;
@@ -152,6 +160,11 @@ const MOVEMENT_EPSILON=1e-10;
 export function advanceMovementSlice(w:WorldState,u:Unit,budgetDays:number):{usedDays:number;combatBoundary:boolean}{
   if(!Number.isFinite(budgetDays)||budgetDays<0||budgetDays>1)throw new Error('invalid movement time budget');
   let remaining=budgetDays,combatBoundary=false;
+  const withdrawing=isWithdrawing(u);
+  if(u.withdrawalTarget!==undefined&&(!withdrawing||u.destroyed||u.encircled||!safeWithdrawalDestination(w,u,u.withdrawalTarget))){
+    delete u.withdrawalTarget;u.path=[];u.segIdx=0;u.segProgress=0;u.segDays=0;
+    return {usedDays:0,combatBoundary:false};
+  }
   if(u.departureTick!==undefined){
     // A war or invalidated peaceful route cancels the scheduled move before departure.
     if(!u.path.length||u.destroyed||u.encircled||w.wars.some(x=>x.status!=='ended'&&(x.aggressor===u.owner||x.defender===u.owner))||u.path.some(p=>!canEnterProvince(w,p,u.owner,false))){
@@ -161,7 +174,7 @@ export function advanceMovementSlice(w:WorldState,u:Unit,budgetDays:number):{use
     if(waitingForDeparture(w,u))return {usedDays:0,combatBoundary:false};
     delete u.departureTick;
   }
-  if(u.destroyed||u.encircled||awaitingHostileOccupation(w,u))return {usedDays:0,combatBoundary:awaitingHostileOccupation(w,u)};
+  if(u.destroyed||u.encircled||(!withdrawing&&awaitingHostileOccupation(w,u)))return {usedDays:0,combatBoundary:awaitingHostileOccupation(w,u)};
   while(remaining>MOVEMENT_EPSILON&&u.path.length&&u.segIdx<u.path.length-1){
     const from=u.loc,to=u.path[u.segIdx+1];
     if(!canEnterProvince(w,to,u.owner,true)){
@@ -174,7 +187,7 @@ export function advanceMovementSlice(w:WorldState,u:Unit,budgetDays:number):{use
     if(needed>remaining+MOVEMENT_EPSILON){u.segProgress+=remaining;remaining=0;break;}
     remaining=Math.max(0,remaining-needed);
     u.loc=to;u.segIdx++;u.segProgress=0;
-    if(u.segIdx>=u.path.length-1){u.path=[];u.segDays=0;}
+    if(u.segIdx>=u.path.length-1){u.path=[];u.segDays=0;delete u.withdrawalTarget;}
     else u.segDays=segmentDays(w,u.path[u.segIdx],u.path[u.segIdx+1],u);
     if(!peaceful){combatBoundary=true;break;}
     if(u.path.length&&!isPeacefulMovementEdge(w,u.owner,u.loc,u.path[u.segIdx+1]))break;

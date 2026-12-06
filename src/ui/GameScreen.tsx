@@ -324,6 +324,7 @@ export function GameScreen() {
   const chosen = ownUnits.filter(u => selectedIds.includes(u.id));
   const canControl = chosen.length > 0 && chosen.length <= 256 && chosen.every(u => !u.encircled && !u.inBattle && !u.awaitingOccupation) && st.pendingCommands === 0;
   const canMove = canControl && chosen.every(u => !u.moving);
+  const canWithdraw=chosen.length>0&&chosen.length<=256&&st.pendingCommands===0&&chosen.every(u=>u.canWithdraw===true);
   // The same engine-supplied intersection drives both command validation and the map preview.
   const attackTargets = chosen.length && canMove ? chosen[0].attackTargets.filter(p => chosen.every(u => u.attackTargets.includes(p))) : [];
   useEffect(()=>{
@@ -434,6 +435,11 @@ export function GameScreen() {
     setMoveMode(false);
     setDestination('');
     setAttackMode(!attackMode);
+  }
+  function withdrawSelection(){
+    if(!canWithdraw)return;
+    if(!engineClient.directTacticalOrder('withdrawUnits',{units:chosen.map(u=>u.id)}))return;
+    setMoveMode(false);setAttackMode(false);setDestination('');
   }
   function haltSelection() {
     if (!canControl) return;
@@ -993,6 +999,7 @@ export function GameScreen() {
                     aria-pressed={attackMode} onClick={toggleAttackSelection}>{attackMode?(lang==='ja'?'攻撃取消':'Cancel attack'):(lang==='ja'?'攻撃':'Attack')}</button>
                   <button data-testid="quick-halt-selected" disabled={!canControl}
                     onClick={haltSelection}>{lang==='ja'?'停止':'Halt'}</button>
+                  {chosen.some(u=>u.inBattle)&&<button data-testid="quick-withdraw-selected" disabled={!canWithdraw} onClick={withdrawSelection}>{t(lang,'units.withdraw')}</button>}
                   <button data-testid="quick-open-fronts" disabled={!chosen.length}
                     onClick={()=>appStore.set({panel:'fronts'})}>{lang==='ja'?'戦線':'Front'}</button>
                   <button data-testid="quick-focus-selected"
@@ -1042,7 +1049,7 @@ export function GameScreen() {
                     #{u.id} {u.customTemplateId!==undefined ? (snap.customTemplates.find(t=>t.country===u.owner&&t.templateId===u.customTemplateId&&t.revision===u.customRevision)?.name ?? (lang==='ja'?'独自師団':'Custom division')) : (lang === 'ja' ? divisionTemplate(u.templateId ?? 'standard-v1')?.nameJa : divisionTemplate(u.templateId ?? 'standard-v1')?.nameEn)}<br />
                     {u.armyId !== null && <span>{snap.armies.find(a=>a.id===u.armyId)?.name} · </span>}
                     {u.frontId>=0&&<span>{lang==='ja'?'戦線':'Front'} #{u.frontId} · </span>}{u.manualHold&&<span>{lang==='ja'?'手動優先':'Manual hold'} · </span>}
-                    {nameOf(u.loc)} ({meta.provIds[u.loc]}) — {u.inBattle ? t(lang, 'panel.inBattle') : u.encircled ? t(lang, 'panel.encircled') : u.awaitingOccupation ? (lang==='ja'?'戦闘・占領待ち':'Awaiting combat / occupation') : u.departureWaitDays ? (lang==='ja'?`出発待ち ${u.departureWaitDays}日`:`Depart in ${u.departureWaitDays} days`) : u.moving ? t(lang, 'misc.movingTo', { target: nameOf(u.target) }) : t(lang, 'units.idle')}
+                    {nameOf(u.loc)} ({meta.provIds[u.loc]}) — {u.withdrawalTarget!==undefined ? t(lang,'units.withdrawing',{target:nameOf(u.withdrawalTarget)}) : u.inBattle ? t(lang, 'panel.inBattle') : u.encircled ? t(lang, 'panel.encircled') : u.awaitingOccupation ? (lang==='ja'?'戦闘・占領待ち':'Awaiting combat / occupation') : u.departureWaitDays ? (lang==='ja'?`出発待ち ${u.departureWaitDays}日`:`Depart in ${u.departureWaitDays} days`) : u.moving ? t(lang, 'misc.movingTo', { target: nameOf(u.target) }) : t(lang, 'units.idle')}
                   </button>
                   <details className="unit-resources-details"><summary>{lang === 'ja' ? '装備・補給' : 'Equipment & supply'}</summary><DivisionResources unit={u} lang={lang}/></details>
                 </div>)}
