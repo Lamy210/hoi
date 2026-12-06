@@ -44,24 +44,27 @@ describe('hourly combat resolution',()=>{
   });
   it('reselects combat frontage after a front unit loses readiness',async()=>{
     const {e,w,own,enemy,tile}=await fixture();
-    const reserves=w.units.filter(u=>u.owner===own.owner&&u.id!==own.id).slice(0,4);
-    expect(reserves.length).toBeGreaterThan(0);
-    w.prov.terrain[tile]=2;
-    for(const u of reserves){u.loc=tile;u.path=[];u.org=100;}
-    // The existing selector uses readiness then priority/id, so a depleted
-    // front can be replaced by another ready division on a later pulse.
+    w.prov.terrain[tile]=2; // four standard 20-width divisions
+    // Synthetic frontage fixture with five identical defenders and one attacker.
+    // This test must actually exercise a reserve, never pass on a no-reserve branch.
+    const defenders=[own,...Array.from({length:4},()=>({
+      ...structuredClone(own),id:w.nextUnitId++,commanderId:-1,
+    }))];
+    w.units=[...defenders,enemy];
     const before=projectCombatFronts(w).find(x=>x.province===tile)!;
-    if(before.defenders.reserveIds.length){
-      const first=w.units.find(x=>x.id===before.defenders.engagedIds[0])!;
-      first.org=1;
-      const after=projectCombatFronts(w).find(x=>x.province===tile)!;
-      expect(after.defenders.reserveIds).toContain(first.id);
-      const entering=w.units.find(x=>x.id===after.defenders.engagedIds.find(id=>before.defenders.reserveIds.includes(id)))!;
-      expect(entering).toBeDefined();
-      const prior=entering.exp;
-      e.stepHour();expect(entering.exp).toBeGreaterThan(prior);
-    }else{
-      e.stepHour();expect(enemy.org).toBeLessThan(100);
-    }
+    expect(before.defenders.engagedIds).toHaveLength(4);
+    expect(before.defenders.reserveIds).toHaveLength(1);
+    const first=w.units.find(x=>x.id===before.defenders.engagedIds[0])!;
+    const entering=w.units.find(x=>x.id===before.defenders.reserveIds[0])!;
+    first.org=1;
+    const after=projectCombatFronts(w).find(x=>x.province===tile)!;
+    expect(after.defenders.reserveIds).toContain(first.id);
+    expect(after.defenders.engagedIds).toContain(entering.id);
+    const prior=entering.exp,previousFirst=first.exp;
+    e.stepHour();
+    expect(entering.exp).toBeCloseTo(prior+.005/24,8);
+    expect(first.exp).toBe(previousFirst);
+    expect(w.subdayEngaged).toContain(entering.id);
+    expect(w.subdayEngaged).not.toContain(first.id);
   });
 });
