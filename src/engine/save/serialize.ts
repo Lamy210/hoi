@@ -17,11 +17,12 @@ import { CURRENT_RULESET_VERSION, isCurrentRuleset } from '../core/ruleset';
 import type { WorldState } from '../core/state';
 import { buildAdjacency } from '../map/adjacency';
 import { recomputeSupply } from '../systems/logistics';
+import {validateSeaTransitStores} from '../naval/seaTransfer';
 import {portCapacitiesFromPack} from '../naval/portDefense';
 import { packFingerprint, scenarioFingerprint } from '../scenario/loader';
 import type { Pack } from '../scenario/types';
 
-export const SAVE_SCHEMA_VERSION = 28;
+export const SAVE_SCHEMA_VERSION = 29;
 
 export interface SaveHeader {
   v: number;
@@ -205,7 +206,7 @@ function deserializeWorldInternal(buf: Uint8Array, pack: Pack): LoadResult {
   if (!isRecord(blob)) return { world: null, violations: ['invalid save root'] };
   const h = blob.header;
   if (!isRecord(h)) return { world: null, violations: ['header missing or invalid'] };
-  if (h.v !== SAVE_SCHEMA_VERSION && h.v !== 27 && h.v !== 26 && h.v !== 25 && h.v !== 24 && h.v !== 23 && h.v !== 22 && h.v !== 21 && h.v !== 20 && h.v !== 19 && h.v !== 18 && h.v !== 17 && h.v !== 16 && h.v !== 15 && h.v !== 14 && h.v !== 13 && h.v !== 12 && h.v !== 11 && h.v !== 10 && h.v !== 9 && h.v !== 8 && h.v !== 7 && h.v !== 6 && h.v !== 5 && h.v !== 4) violations.push('unsupported save version: ' + h.v);
+  if (h.v !== SAVE_SCHEMA_VERSION && h.v !== 28 && h.v !== 27 && h.v !== 26 && h.v !== 25 && h.v !== 24 && h.v !== 23 && h.v !== 22 && h.v !== 21 && h.v !== 20 && h.v !== 19 && h.v !== 18 && h.v !== 17 && h.v !== 16 && h.v !== 15 && h.v !== 14 && h.v !== 13 && h.v !== 12 && h.v !== 11 && h.v !== 10 && h.v !== 9 && h.v !== 8 && h.v !== 7 && h.v !== 6 && h.v !== 5 && h.v !== 4) violations.push('unsupported save version: ' + h.v);
   if (h.schema !== 'orbis-save') violations.push('unknown schema: ' + h.schema);
   // v4–22 have no authenticated ruleset identity. Preserve their existing
   // development migration path; if a version is supplied, never ignore it.
@@ -332,6 +333,7 @@ function deserializeWorldInternal(buf: Uint8Array, pack: Pack): LoadResult {
       if (!Number.isInteger(u.owner) || u.owner < 0 || u.owner >= ctryCount) violations.push('unit owner out of range: ' + u.id);
       if (!Number.isInteger(u.loc) || u.loc < 0 || u.loc >= provCount) violations.push('unit loc out of range: ' + u.id);
       if (![u.manpower, u.infEquipment, u.artEquipment].every((n) => Number.isFinite(n) && n >= 0)) violations.push('invalid stock in unit: ' + u.id);
+      if(u.seaTransit!==undefined&&h.v<29)violations.push('legacy save contains sea transit');
       if(u.travelMode!==undefined||u.travelSpeedCap!==undefined){
         if(h.v<28||!['paced','redeploy'].includes(u.travelMode)||!Array.isArray(u.path)||u.path.length<2||!Number.isInteger(u.segIdx)||u.segIdx<0||u.segIdx>=u.path.length-1||u.path[u.segIdx]!==u.loc||u.departureTick!==undefined||u.withdrawalTarget!==undefined||
           (u.travelMode==='paced'?(!Number.isFinite(u.travelSpeedCap)||u.travelSpeedCap<=0):u.travelSpeedCap!==undefined))violations.push('invalid special travel: '+u.id);
@@ -514,6 +516,7 @@ function deserializeWorldInternal(buf: Uint8Array, pack: Pack): LoadResult {
       techDefs: structuredClone(pack.techs ?? []),
       equipmentModels: structuredClone(pack.equipmentModels ?? []),
       portCapacities:portCapacitiesFromPack(pack),
+      maritime:pack.maritime?structuredClone(pack.maritime):undefined,
       supplyEff: new Array<number>(provCount).fill(0),
       graphEff: new Map<number, number[]>(),
       unitSupplyFactor: new Map<number, number>(),
@@ -531,6 +534,8 @@ function deserializeWorldInternal(buf: Uint8Array, pack: Pack): LoadResult {
       rngCache: {},
     },
   };
+  const seaErrors=validateSeaTransitStores(w);
+  if(seaErrors.length)return {world:null,violations:seaErrors};
   // 派生再計算 → 整合ハッシュ検証（INV-8）
   recomputeSupply(w);
   if(h.v<9&&[...w.armies,...w.armyGroups].some(f=>f.commanderId!==undefined))return {world:null,violations:['legacy save contains v9 formation commanders']};

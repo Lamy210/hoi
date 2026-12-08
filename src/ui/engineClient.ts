@@ -272,7 +272,7 @@ export class EngineClient {
 
   /** Auto-commit a direct order at the next available Worker boundary.
    * A mixed queue remains FIFO; never resubmit the command or advance time. */
-  directTacticalOrder(cmdType:'travelUnits'|'redirectUnits'|'haltUnits'|'attackUnits'|'attackMarchUnits'|'syncTravelUnits'|'paceTravelUnits'|'redeployUnits'|'withdrawUnits'|'appendTravelWaypoint',p:Record<string,unknown>):boolean{
+  directTacticalOrder(cmdType:'travelUnits'|'redirectUnits'|'haltUnits'|'attackUnits'|'attackMarchUnits'|'syncTravelUnits'|'paceTravelUnits'|'redeployUnits'|'seaTransportUnits'|'withdrawUnits'|'appendTravelWaypoint',p:Record<string,unknown>):boolean{
     if(!this.worker||this.loading)return false;
     const st=appStore.get();
     if(st.pendingCommands>0)return false;
@@ -354,7 +354,7 @@ export class EngineClient {
     return m.result as GarrisonRouteDiagnosis;
   }
 
-  async previewMovement(units:number[],target:number,synchronized=false,specialMode?:'paced'|'redeploy'):Promise<MovementPreview>{
+  async previewMovement(units:number[],target:number,synchronized=false,specialMode?:'paced'|'redeploy'|'sea'):Promise<MovementPreview>{
     if(this.loading)throw new Error('Load in progress');
     const m=await this.request({type:'movementPreview',units,target,synchronized,specialMode},'movementPreviewResult',5000);
     return m.result as MovementPreview;

@@ -136,6 +136,7 @@ export interface UiUnit {
   awaitingDailyCombat?:boolean;
   departureWaitDays?:number;
   travelMode?:'paced'|'redeploy';
+  seaTransport?:boolean;
   withdrawalTarget?:number;
   canWithdraw?:boolean;
   nextProvince: number;
@@ -368,6 +369,7 @@ export function buildUiSnapshot(w: WorldState, sinceAlertId: number): UiSnapshot
       departureWaitDays:waitingForDeparture(w,u)?Math.max(0,(u.departureTick??w.tick)-w.tick):0,
       withdrawalTarget:u.withdrawalTarget,
       travelMode:u.travelMode,
+      seaTransport:!!u.seaTransit,
       canWithdraw:u.owner===w.playerCountry&&!!planManualWithdrawal(w,u),
       nextProvince: u.path.length > 0 ? u.path[u.segIdx+1] : -1,
       segmentProgress: u.segProgress,

@@ -17,6 +17,7 @@ function hashUnit(h: number, u: Unit): number {
   if(u.withdrawalTarget!==undefined){h=mixStr(h,'manual-withdrawal');h=mixFloat(h,u.withdrawalTarget);}
   if(u.departureTick!==undefined){h=mixStr(h,'sync-departure');h=mixFloat(h,u.departureTick);}
   if(u.travelMode!==undefined){h=mixStr(h,'special-travel');h=mixStr(h,u.travelMode);h=mixFloat(h,u.travelSpeedCap??0);}
+  if(u.seaTransit){const t=u.seaTransit;h=mixStr(h,'sea-transfer');h=mixInt(h,t.origin);h=mixInt(h,t.target);h=mixInt(h,t.slots);h=mixInt(h,t.durationHours);h=mixBool(h,t.landing);h=mixInt(h,t.zones.length);for(const zone of t.zones)h=mixStr(h,zone);}
   h = mixFloat(h, u.manpower);
   h = mixFloat(h, u.maxManpower);
   h = mixFloat(h, u.infEquipment);

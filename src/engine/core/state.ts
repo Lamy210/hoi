@@ -25,6 +25,7 @@ export interface Unit {
   segIdx: number;
   segProgress: number; // 現在セグメントの進捗日数
   segDays: number; // 現在セグメントの所要日数（0=移動していない）
+  seaTransit?:import('../naval/seaTransfer').SeaTransit;
   travelMode?:'paced'|'redeploy'; // 特殊陸上移動
   travelSpeedCap?:number; // 同速行軍の最大速度倍率
   withdrawalTarget?:number; // 手動撤退
@@ -343,6 +344,7 @@ export interface WorldState {
     equipmentModels: readonly import('../scenario/types').EquipmentModelDef[];
     /** Immutable scenario-derived port capacity index; not persisted. */
     portCapacities?: number[];
+    maritime?:import('../scenario/types').MaritimeCatalog;
     supplyEff: number[]; // province → 0..1（controller国に対する効率）
     graphEff: Map<number, number[]>; // country → 州別の距離減衰eff（週次+dirtyで再計算）
     unitSupplyFactor: Map<number, number>; // unitId → 容量係数（0.5 or 1）

@@ -2,13 +2,14 @@ import {validateCommandPreview} from '../core/command';
 import {atWar,type Unit,type WorldState} from '../core/state';
 import {formatDate} from '../clock/date';
 import {planSynchronizedTravel} from './synchronizedTravel';
+import {planSeaTransfer} from '../naval/seaTransfer';
 import {planSpecialTravel,type SpecialTravelMode} from './specialTravel';
 import {canEnterProvince,findPath,planMovementEdit,segmentDays,isPeacefulMovementEdge,awaitingHostileOccupation,planOffensiveMarch,type MovementEdit} from '../systems/movement';
 
 export interface HourlyForecast {hours:number;arrivalDateTime:string}
 export interface MovementEstimate {unitId:number;route:number[];days:number;arrivalDate:string;waitDays?:number;hourly?:HourlyForecast}
 export interface ActiveMovementEstimate {days:number;arrivalDate:string;hourly?:HourlyForecast}
-export type MovementPreview = {tick:number;target:number;kind:'travelUnits'|'redirectUnits'|'attackUnits'|'attackMarchUnits'|'syncTravelUnits'|'paceTravelUnits'|'redeployUnits';reason:string|null;units:MovementEstimate[]};
+export type MovementPreview = {tick:number;target:number;kind:'travelUnits'|'redirectUnits'|'attackUnits'|'attackMarchUnits'|'syncTravelUnits'|'paceTravelUnits'|'redeployUnits'|'seaTransportUnits';reason:string|null;units:MovementEstimate[]};
 
 /** Daily adapter rounds continuous peaceful runs, isolating hostile edges at combat boundaries. */
 export function estimateMovementDays(w:WorldState,u:Unit,plan:MovementEdit):number|null{
@@ -68,7 +69,16 @@ export function activeMovementEstimate(w:WorldState,u:Unit):ActiveMovementEstima
   return days===null?null:{days:days+wait,arrivalDate:formatDate(w.epochDays+w.tick+days+wait),hourly:estimateMovementHours(w,u,u,u.departureTick)??undefined};
 }
 
-export function previewMovement(w:WorldState,ids:unknown,target:number,synchronized=false,specialMode?:SpecialTravelMode):MovementPreview{
+export function previewMovement(w:WorldState,ids:unknown,target:number,synchronized=false,specialMode?:SpecialTravelMode|'sea'):MovementPreview{
+  if(specialMode==='sea'){
+    const plan=planSeaTransfer(w,ids,target);
+    return {tick:w.tick,target,kind:'seaTransportUnits',reason:plan.reason,units:plan.units.map(e=>{
+      const u=w.units.find(u=>u.id===e.unitId)!;
+      const route=[e.transit.origin,e.transit.target],edit={path:route,segIdx:0,segProgress:0,segDays:e.transit.durationHours/24};
+      const days=Math.ceil(edit.segDays);
+      return {unitId:u.id,route,days,arrivalDate:formatDate(w.epochDays+w.tick+days),hourly:estimateMovementHours(w,u,edit)??undefined};
+    })};
+  }
   if(specialMode==='paced'||specialMode==='redeploy'){
     const plan=planSpecialTravel(w,ids,target,specialMode);
     return {tick:w.tick,target,kind:specialMode==='paced'?'paceTravelUnits':'redeployUnits',reason:plan.reason,units:plan.units.map(e=>{
