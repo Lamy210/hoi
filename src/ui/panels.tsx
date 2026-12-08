@@ -343,9 +343,10 @@ export function BudgetPanel({ initialTab = 'budget' }: { initialTab?: 'budget' |
   const lang = st.lang;
   const snap = st.snap!;
   const player = snap.countries[snap.playerCountry];
-  const [tab, setTab] = useState<'budget' | 'laws' | 'research' | 'construction' | 'score'>(initialTab);
+  const [tab, setTab] = useState<'budget' | 'population' | 'laws' | 'research' | 'construction' | 'score'>(initialTab);
   const tabs: { key: typeof tab; label: string }[] = [
     { key: 'budget', label: t(lang, 'budget.tab') },
+    { key: 'population', label: lang==='ja'?'人口・労働':'Population & labor' },
     { key: 'laws', label: t(lang, 'laws.title') },
     { key: 'research', label: t(lang, 'research.title') },
     { key: 'construction', label: t(lang, 'construction.title') },
@@ -390,6 +391,19 @@ export function BudgetPanel({ initialTab = 'budget' }: { initialTab?: 'budget' |
               <small>{lang==='ja'?'工業・研究充足率':'Industry / research staffing'}: {Math.round(player.laborBudget.industryFill*100)}% / {Math.round(player.laborBudget.researchFill*100)}%</small>
             </div>
             <div className="muted" style={{ marginTop: 8 }}>{t(lang, 'budget.note')}</div>
+          </div>
+        )}
+        {tab === 'population' && (
+          <div data-testid="population-tab" className="panel-section">
+            <b>{lang==='ja'?'人口・動員・雇用':'Population, mobilization & employment'}</b>
+            {([['ownedPopulation','所有州人口','Owned population'],['recruitablePopulation','自国支配・所有人口','Owned and controlled population'],['deployed','現役兵員','Deployed'],['training','訓練予約','Training reservations'],['mobilizationLimit','総動員上限','Mobilization limit'],['freeLimit','未配備上限','Available cap']] as const).map(([key,ja,en])=>
+              <div className="kv" key={key}><span>{lang==='ja'?ja:en}</span><span>{fmtNumber(lang,Math.floor(player.manpowerBudget[key]))}</span></div>)}
+            <div className="kv"><span>{lang==='ja'?'未配備人力':'Available manpower'}</span><span>{fmtNumber(lang,Math.floor(player.manpowerPool))}</span></div>
+            <b>{lang==='ja'?'民間労働配分（集約推定）':'Civilian labor allocation (aggregate estimate)'}</b>
+            {([['industry','工業','Industry'],['researchers','研究','Research'],['construction','建設','Construction'],['services','サービス等','Services and other'],['unallocated','未配分','Unallocated']] as const).map(([key,ja,en])=>
+              <div className="kv" key={key}><span>{lang==='ja'?ja:en}</span><span>{fmtNumber(lang,player.laborBudget[key])}</span></div>)}
+            <div className="kv"><span>{lang==='ja'?'未配分率（推定）':'Unallocated share (estimate)'}</span><span>{player.laborBudget.available>0?(100*player.laborBudget.unallocated/player.laborBudget.available).toFixed(1)+'%':'N/A'}</span></div>
+            <div className="muted">{lang==='ja'?'年齢別人口・実職業・国籍別人口は未接続です。推定値を実測人口として表示しません。':'Age, actual occupations and citizenship cohorts are not connected; estimates are not presented as observed population.'}</div>
           </div>
         )}
         {tab === 'laws' && (
