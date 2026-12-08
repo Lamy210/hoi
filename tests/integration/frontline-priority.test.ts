@@ -86,13 +86,13 @@ describe('player-controlled frontline priority in the actual game',()=>{
   });
 
   it('v19優先度とセーブハッシュを往復・変更検知し旧v18ハッシュ互換を保つ',async()=>{
-    expect(SAVE_SCHEMA_VERSION).toBe(23);
     const e=await createTestEngine(),w=e.world,c=w.playerCountry;
     const ids=w.units.filter(u=>u.owner===c).slice(0,2).map(u=>u.id);
     expect(ids).toHaveLength(2);
     expect(applyCommands(w,[{issuer:'player',seq:1,type:'setFrontlinePriority',
       p:{unitIds:ids,priority:8}}])[0].ok).toBe(true);
     const baseline=hashWorld(w);
+    expect((decode(e.serialize()) as {header:SaveHeader}).header.v).toBe(SAVE_SCHEMA_VERSION);
     const restore=await createTestEngine();
     expect(restore.loadFrom(e.serialize()).ok).toBe(true);
     expect(restore.world.units.filter(u=>ids.includes(u.id)).map(u=>u.frontlinePriority))

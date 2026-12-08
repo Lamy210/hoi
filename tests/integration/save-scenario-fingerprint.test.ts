@@ -50,8 +50,8 @@ describe('save scenario content identity',()=>{
   it('requires scenario fingerprint from v22 and migrates a genuine v21-shaped header',async()=>{
     const pack=await loadTestPack();
     const e=createEngine(pack,opts),saved=e.serialize();
-    expect(SAVE_SCHEMA_VERSION).toBe(23);
     const old=decode(saved) as Blob;
+    expect(old.header.v).toBe(SAVE_SCHEMA_VERSION);
     expect(old.header.scenarioFingerprint).toBe(scenarioFingerprint(pack));
     delete old.header.scenarioFingerprint;
     old.payloadChecksum=savePayloadChecksum(old.header,old.stores);

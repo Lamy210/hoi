@@ -443,3 +443,21 @@ input, select {
 .naval-model-directory summary {font-size:12px;cursor:pointer;}
 .naval-model-entry {display:grid;gap:2px;font-size:11px;padding:5px;
   border-top:1px solid #34495d;}
+
+/* Attack candidate anchors remain click-through; corners distinguish them from fronts. */
+.attack-candidates { position:absolute; inset:0; width:100%; height:100%; pointer-events:none; }
+.attack-candidate { fill:none; stroke:#ffcf76; stroke-width:3; stroke-linecap:round; filter:drop-shadow(0 0 1px #141923); }
+.attack-preview-hint { border-color:#e4a36b; }
+
+.direct-order-hint {position:absolute;top:52px;left:12px;z-index:18;pointer-events:none;background:rgba(20,26,36,.92);border:1px solid #7790aa;color:#dceafa;padding:6px 9px;border-radius:4px;font-size:12px;max-width:75%;}
+@media(max-width:700px){.direct-order-hint{top:90px;left:8px;}}
+
+.command-rejections { padding: 6px 10px; background: #412a29; border: 1px solid #ad756c; color: #f6dedb; font-size: 13px; max-height: 150px; overflow-y: auto; }
+.command-rejections ul { margin: 4px 0; padding-left: 22px; }
+
+.movement-preview-routes {position:absolute;inset:0;width:100%;height:100%;pointer-events:none;}
+.movement-preview-route {stroke:#ffcf76;stroke-width:3;stroke-dasharray:5 6;fill:none;stroke-linecap:round;filter:drop-shadow(0 0 1px #141923);}
+.movement-preview-end {stroke:#ffcf76;stroke-width:2;fill:none;}
+
+.direct-marquee {z-index:8;}
+.right-panel[hidden] {display:none!important;}

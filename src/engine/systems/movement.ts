@@ -9,6 +9,11 @@ import { weatherMoveMod } from './weather';
 import { activeTreatyBetween, isAllied } from '../diplomacy/treaties';
 
 const KM_PER_DEG_LAT = 111.19;
+/** Abstract infrastructure transport, not a modeled railway network. */
+export const REDEPLOY_SPEED_MULTIPLIER=3;
+export const REDEPLOY_MIN_INFRA=3;
+export const REDEPLOY_ORG_COST=20;
+export function clearSpecialTravel(u:Unit):void{delete u.travelMode;delete u.travelSpeedCap;}
 
 export function speedKmDay(infra: number): number {
   return 60 + 28 * infra;
@@ -22,7 +27,9 @@ export function supplySpeedMod(eff: number): number {
 export function segmentDays(w: WorldState, from: number, to: number, unit?: Unit): number {
   const e = getEdge(w, from, to);
   if (!e) return Infinity;
-  const speed = speedKmDay(w.prov.infra[from]) * supplySpeedMod(w.runtime.supplyEff[from]) * weatherMoveMod(w, from) * (unit ? unitSpeedMultiplier(w,unit) : 1);
+  const base=unit?unitSpeedMultiplier(w,unit):1;
+  const multiplier=unit?.travelMode==='paced'?Math.min(base,unit.travelSpeedCap??base):unit?.travelMode==='redeploy'?base*REDEPLOY_SPEED_MULTIPLIER:base;
+  const speed = speedKmDay(w.prov.infra[from]) * supplySpeedMod(w.runtime.supplyEff[from]) * weatherMoveMod(w, from) * multiplier;
   return e.km / speed;
 }
 
@@ -51,7 +58,10 @@ export function findPath(
   to: number,
   country: number,
   allowHostile = true,
+  landOnly = false,
+  ownInfraMin=0,
 ): number[] | null {
+  if(ownInfraMin>0&&(w.prov.controller[from]!==country||w.prov.infra[from]<ownInfraMin||w.prov.controller[to]!==country||w.prov.infra[to]<ownInfraMin))return null;
   if (from === to) return [from];
   const n = w.prov.count;
   const g = new Array<number>(n).fill(Infinity);
@@ -60,7 +70,7 @@ export function findPath(
   const open: number[] = [from];
   const inOpen = new Array<boolean>(n).fill(false);
   const closed = new Array<boolean>(n).fill(false);
-  const passable = (p: number): boolean => canEnterProvince(w,p,country,allowHostile);
+  const passable = (p: number): boolean => canEnterProvince(w,p,country,allowHostile)&&(!ownInfraMin||(w.prov.controller[p]===country&&w.prov.infra[p]>=ownInfraMin));
   const h = (p: number): number => {
     return bakedDistanceKm(
       w.prov.cx[p], w.prov.cy[p], w.prov.cosLat[p],
@@ -94,6 +104,7 @@ export function findPath(
     closed[u] = true;
     for (let i = w.adj.offsets[u]; i < w.adj.offsets[u + 1]; i++) {
       const v = w.adj.targets[i];
+      if (landOnly && w.adj.strait[i]) continue;
       if (closed[v]) continue;
       if (!passable(v)) continue;
       const seg = segmentDays(w, u, v);
@@ -118,34 +129,123 @@ export function registerMovementSystem(): void {
   // 単独登録は不要のため空実装（systems/index.tsでは呼ばない）。
 }
 
-/** 日次移動進行。到着時の戦闘判定はcombatシステムが行う。 */
-export function tickMovement(w: WorldState): void {
-  for (const u of w.units) {
-    if (u.destroyed || u.encircled) continue;
-    if (u.path.length === 0 || u.segIdx >= u.path.length - 1) continue;
-    // Re-check today's access before an edge can be traversed (e.g. peace or access revoked).
-    const next = u.path[u.segIdx + 1], ctrl = w.prov.controller[next];
-    if (ctrl !== u.owner && !atWar(w, u.owner, ctrl) &&
-        !activeTreatyBetween(w, u.owner, ctrl, 'access') && !isAllied(w, u.owner, ctrl)) {
-      u.path = []; u.segIdx = 0; u.segProgress = 0; u.segDays = 0;
-      continue;
-    }
-    u.segProgress += 1;
-    if (u.segProgress >= u.segDays) {
-      // セグメント完了 → 次州へ到着
-      u.loc = u.path[u.segIdx + 1];
-      u.segIdx++;
-      u.segProgress = 0;
-      if (u.segIdx >= u.path.length - 1) {
-        u.path = [];
-        u.segDays = 0;
-      } else {
-        u.segDays = segmentDays(w, u.path[u.segIdx], u.path[u.segIdx + 1],u);
-      }
-    }
+/** True only for a non-hostile edge; combat must observe hostile arrivals before any onward movement. */
+export function isPeacefulMovementEdge(w:WorldState,owner:number,from:number,to:number):boolean{
+  // Until combat is subdaily, simultaneous enemy arrivals are not observable
+  // at intermediate friendly provinces. Conservatively isolate every edge for a belligerent.
+  return !w.wars.some(war=>war.status!=='ended'&&(war.aggressor===owner||war.defender===owner))&&
+    !atWar(w,owner,w.prov.controller[from])&&!atWar(w,owner,w.prov.controller[to]);
+}
+/** Intermediate hostile arrival: a remaining route is intent, not transit. */
+export function awaitingHostileOccupation(w:WorldState,u:Unit):boolean{
+  return u.path.length>0&&u.segProgress===0&&atWar(w,u.owner,w.prov.controller[u.loc]);
+}
+export function waitingForDeparture(w:WorldState,u:Unit):boolean{
+  return u.path.length>0&&u.departureTick!==undefined&&w.tick<=u.departureTick;
+}
+export function safeWithdrawalDestination(w:WorldState,u:Unit,target:number):boolean{
+  const edge=getEdge(w,u.loc,target);
+  return !!edge&&!edge.strait&&w.prov.controller[target]===u.owner&&
+    !w.units.some(x=>!x.destroyed&&x.loc===target&&atWar(w,u.owner,x.owner));
+}
+export function isWithdrawing(u:Unit):boolean{
+  return u.withdrawalTarget!==undefined&&u.path.length===2&&u.segIdx===0&&u.path[0]===u.loc&&u.path[1]===u.withdrawalTarget;
+}
+export function isCombatPresent(w:WorldState,u:Unit):boolean{
+  return !u.destroyed&&(u.path.length===0||awaitingHostileOccupation(w,u)||waitingForDeparture(w,u)||isWithdrawing(u)||!!w.subdayBoundary?.includes(u.id));
+}
+export function planOffensiveMarch(w:WorldState,u:Unit,target:number):MovementEdit|null{
+  if(!Number.isInteger(target)||target<0||target>=w.prov.count||!atWar(w,u.owner,w.prov.controller[target]))return null;
+  const path=findPath(w,u.loc,target,u.owner,true,true);
+  if(!path||path.length<2)return null;
+  const segDays=segmentDays(w,path[0],path[1],u);
+  return Number.isFinite(segDays)&&segDays>0?{path,segIdx:0,segProgress:0,segDays}:null;
+}
+const MOVEMENT_EPSILON=1e-10;
+/** Advance one division using a bounded time budget in days. Hour slices may use 1/24.
+ * No carry across hostile edges: the caller must resolve combat/occupation at that boundary.
+ * Does not apply combat, economy or calendar time.
+ */
+export function advanceMovementSlice(w:WorldState,u:Unit,budgetDays:number,dayTick=w.tick):{usedDays:number;combatBoundary:boolean}{
+  if(!Number.isFinite(budgetDays)||budgetDays<0||budgetDays>1)throw new Error('invalid movement time budget');
+  let remaining=budgetDays,combatBoundary=false;
+  if(u.travelMode!==undefined){
+    const invalid=!u.path.length||u.destroyed||u.encircled||w.wars.some(x=>x.status!=='ended'&&(x.aggressor===u.owner||x.defender===u.owner))||u.path.slice(u.segIdx).some(p=>!canEnterProvince(w,p,u.owner,false)||(u.travelMode==='redeploy'&&(w.prov.controller[p]!==u.owner||w.prov.infra[p]<REDEPLOY_MIN_INFRA)));
+    if(invalid){clearSpecialTravel(u);u.path=[];u.segIdx=0;u.segProgress=0;u.segDays=0;return {usedDays:0,combatBoundary:false};}
   }
+  const withdrawing=isWithdrawing(u);
+  if(u.withdrawalTarget!==undefined&&(!withdrawing||u.destroyed||u.encircled||!safeWithdrawalDestination(w,u,u.withdrawalTarget))){
+    delete u.withdrawalTarget;u.path=[];u.segIdx=0;u.segProgress=0;u.segDays=0;
+    return {usedDays:0,combatBoundary:false};
+  }
+  if(u.departureTick!==undefined){
+    // A war or invalidated peaceful route cancels the scheduled move before departure.
+    if(!u.path.length||u.destroyed||u.encircled||w.wars.some(x=>x.status!=='ended'&&(x.aggressor===u.owner||x.defender===u.owner))||u.path.some(p=>!canEnterProvince(w,p,u.owner,false))){
+      delete u.departureTick;u.path=[];u.segIdx=0;u.segProgress=0;u.segDays=0;
+      return {usedDays:0,combatBoundary:false};
+    }
+    if(u.path.length&&dayTick<=u.departureTick)return {usedDays:0,combatBoundary:false};
+    delete u.departureTick;
+  }
+  if(u.destroyed||u.encircled||(!withdrawing&&awaitingHostileOccupation(w,u)))return {usedDays:0,combatBoundary:awaitingHostileOccupation(w,u)};
+  while(remaining>MOVEMENT_EPSILON&&u.path.length&&u.segIdx<u.path.length-1){
+    const from=u.loc,to=u.path[u.segIdx+1];
+    if(!canEnterProvince(w,to,u.owner,true)){
+      u.path=[];u.segIdx=0;u.segProgress=0;u.segDays=0;break;
+    }
+    if(!Number.isFinite(u.segDays)||u.segDays<=0||!Number.isFinite(u.segProgress)||u.segProgress<0)
+      throw new Error('invalid movement segment');
+    const peaceful=isPeacefulMovementEdge(w,u.owner,from,to);
+    const needed=Math.max(0,u.segDays-u.segProgress);
+    if(needed>remaining+MOVEMENT_EPSILON){u.segProgress+=remaining;remaining=0;break;}
+    remaining=Math.max(0,remaining-needed);
+    u.loc=to;u.segIdx++;u.segProgress=0;
+    if(u.segIdx>=u.path.length-1){u.path=[];u.segDays=0;delete u.withdrawalTarget;clearSpecialTravel(u);}
+    else u.segDays=segmentDays(w,u.path[u.segIdx],u.path[u.segIdx+1],u);
+    if(!peaceful){combatBoundary=true;break;}
+    if(u.path.length&&!isPeacefulMovementEdge(w,u.owner,u.loc,u.path[u.segIdx+1]))break;
+  }
+  return {usedDays:budgetDays-remaining,combatBoundary};
+}
+/** Daily production adapter. Peaceful routes conserve unused fractional travel time.
+ * Hostile arrivals still stop at the existing daily combat boundary.
+ */
+/** Partial-day movement; keep an arrival at a combat boundary stationary
+ * until the daily battle/occupation phase. IDs persist through save/load. */
+export function tickSubdayMovement(w:WorldState,budgetDays:number,dayTick:number):void{
+  const arrived=new Set(w.subdayBoundary??[]),travelled=new Set(w.subdayTravelled??[]);
+  for(const u of w.units){
+    if(u.destroyed||arrived.has(u.id))continue;
+    const before=u.loc;
+    const result=advanceMovementSlice(w,u,budgetDays,dayTick);
+    if(result.usedDays>0||u.loc!==before)travelled.add(u.id);
+    if(result.combatBoundary&&u.loc!==before){arrived.add(u.id);travelled.add(u.id);}
+  }
+  w.subdayTravelled=[...travelled].sort((a,b)=>a-b);
+  w.subdayBoundary=[...arrived].sort((a,b)=>a-b);
+}
+export function tickMovement(w:WorldState):void{
+  const hour=w.hourOfDay??0;
+  if(hour>0)tickSubdayMovement(w,(24-hour)/24,w.tick);
+  else for(const u of w.units)advanceMovementSlice(w,u,1);
 }
 
+/** Append a peaceful waypoint without replacing an existing committed segment. */
+export function planTravelWaypoint(w:WorldState,u:Unit,target:number):MovementEdit|null{
+  if(!Number.isInteger(target)||target<0||target>=w.prov.count)return null;
+  if(u.path.length===0)return planMovementEdit(w,u,target);
+  if(u.segIdx<0||u.segIdx>=u.path.length-1||u.path[u.segIdx]!==u.loc||!Number.isFinite(u.segDays)||u.segDays<=0)return null;
+  const remaining=u.path.slice(u.segIdx);
+  // Never extend an attack route or route whose transit rights were lost.
+  if(remaining.some(p=>!canEnterProvince(w,p,u.owner,false)))return null;
+  const end=remaining[remaining.length-1];
+  const suffix=findPath(w,end,target,u.owner,false);
+  if(!suffix)return null;
+  const path=[...remaining,...suffix.slice(1)];
+  // Bound adversarial looping routes without restricting ordinary simple paths.
+  if(path.length>Math.max(256,w.prov.count*4))return null;
+  return {path,segIdx:0,segProgress:u.segProgress,segDays:u.segDays};
+}
 
 /** A route edit preserves an already-started segment. No new persistent state is needed. */
 export interface MovementEdit {

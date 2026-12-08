@@ -4,6 +4,9 @@ import { dailyEquipmentOutput, forecastProductionLines, type ProductionLineEstim
 import type { TrainingOrder, DivisionTemplateId } from './military/templates';
 import type { WorldState } from './core/state';
 import { formatDate, civilFromDays } from './clock/date';
+import {activeMovementEstimate,type ActiveMovementEstimate} from './military/movementPreview';
+import {planManualWithdrawal} from './military/manualWithdrawal';
+import {awaitingHostileOccupation,waitingForDeparture} from './systems/movement';
 import { activeWarBetween, atWar, effectiveSupply } from './core/state';
 import { refreshWeather, seasonOfMonth } from './systems/weather';
 import { computeScores } from './systems/score';
@@ -129,11 +132,18 @@ export interface UiUnit {
   owner: number;
   loc: number;
   moving: boolean;
+  awaitingOccupation?: boolean;
+  awaitingDailyCombat?:boolean;
+  departureWaitDays?:number;
+  travelMode?:'paced'|'redeploy';
+  withdrawalTarget?:number;
+  canWithdraw?:boolean;
   nextProvince: number;
   segmentProgress: number;
   segmentDays: number;
   target: number; // 移動先（移動中のみ有効）
   route: number[]; // 現在州から残りの実経路
+  movementEta?: ActiveMovementEstimate|null; // 現条件での残り経路の予測（自国のみ）
   attackTargets: number[]; // 現状態で選択できる敵対隣接州（予告、適用時は再検証）
   org: number;
   strength: number; // manpower/maxManpower
@@ -178,6 +188,7 @@ export interface UiTreaty {
 
 export interface UiSnapshot {
   tick: number;
+  hourOfDay?:number;
   dateStr: string;
   playerCountry: number;
   difficulty: number;
@@ -352,11 +363,18 @@ export function buildUiSnapshot(w: WorldState, sinceAlertId: number): UiSnapshot
       owner: u.owner,
       loc: u.loc,
       moving: u.path.length > 0,
+      awaitingOccupation:awaitingHostileOccupation(w,u),
+      awaitingDailyCombat:!!w.subdayBoundary?.includes(u.id),
+      departureWaitDays:waitingForDeparture(w,u)?Math.max(0,(u.departureTick??w.tick)-w.tick):0,
+      withdrawalTarget:u.withdrawalTarget,
+      travelMode:u.travelMode,
+      canWithdraw:u.owner===w.playerCountry&&!!planManualWithdrawal(w,u),
       nextProvince: u.path.length > 0 ? u.path[u.segIdx+1] : -1,
       segmentProgress: u.segProgress,
       segmentDays: u.segDays,
       target: u.path.length > 0 ? u.path[u.path.length - 1] : -1,
       route: u.path.length > 0 ? [u.loc, ...u.path.slice(u.segIdx + 1)] : [],
+      movementEta: u.owner===w.playerCountry&&u.path.length?activeMovementEstimate(w,u):null,
       attackTargets: u.path.length || u.encircled || w.runtime.activeBattles.has(u.loc) ||
         u.org <= 0 || w.prov.controller[u.loc] !== u.owner ? [] :
         w.adj.targets.slice(w.adj.offsets[u.loc], w.adj.offsets[u.loc + 1]).filter((p, i) =>
@@ -429,6 +447,7 @@ export function buildUiSnapshot(w: WorldState, sinceAlertId: number): UiSnapshot
   const alerts = w.runtime.alerts.filter((a) => a.id > sinceAlertId);
   return {
     tick: w.tick,
+    hourOfDay:w.hourOfDay??0,
     dateStr: formatDate(w.epochDays + w.tick),
     playerCountry: w.playerCountry,
     difficulty: w.difficulty,

@@ -179,9 +179,9 @@ describe('designated province garrison and deterministic movement',()=>{
 
   it('saves v21 and replays deterministically, preserving an active garrison',async()=>{
     const {e,w,unit,target,cmd}=await fixture();
-    expect(SAVE_SCHEMA_VERSION).toBe(23);
     expect(cmd('createGarrison',{provinces:[target],unitIds:[unit.id]}).ok).toBe(true);
     const data=e.serialize(),baseline=hashWorld(w);
+    expect((decode(data) as {header:SaveHeader}).header.v).toBe(SAVE_SCHEMA_VERSION);
     const restored=await createTestEngine(1,9172,'KOR');
     expect(restored.loadFrom(data).ok).toBe(true);
     expect(hashWorld(restored.world)).toBe(baseline);

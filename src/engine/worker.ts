@@ -2,8 +2,10 @@
 // 上り: コマンド（検証はエンジン内）。下り: 差分スナップショット。トレースはオンデマンド。
 import { createEngine, type Engine, type TraceRequest } from './engine';
 import { civilFromDays } from './clock/date';
-import { runTickBatch } from './core/tickBatch';
+import { runTickBatch,runHourBatch } from './core/tickBatch';
+import {commitTacticalOrders,canCommitTacticalOrders} from './core/tacticalOrders';
 import { previewTemplate } from './military/templateStats';
+import {previewMovement} from './military/movementPreview';
 import {diagnoseGarrisonRoutes} from './military/garrisonRouteDiagnostics';
 import type { Pack } from './scenario/types';
 
@@ -49,6 +51,29 @@ self.onmessage = async (ev: MessageEvent) => {
         if (!engine) return;
         if (!Number.isSafeInteger(playerSeq)) throw new Error('player sequence exhausted');
         engine.queuePlayerCommand(playerSeq++, msg.cmdType, msg.p);
+        break;
+      }
+      case 'applyTacticalOrders': {
+        if(!engine)throw new Error('Engine not initialized');
+        let appliedPlayerCommands=0,error:string|undefined;
+        try{
+          if(!msg.deferMixed||canCommitTacticalOrders(engine.world))appliedPlayerCommands=commitTacticalOrders(engine.world);
+        }catch(err){error=String(err);}
+        post({type:'snapshot',snap:engine.getUiSnapshot(msg.sinceAlertId??0),stepComplete:true,completedTicks:0,appliedPlayerCommands,error});
+        break;
+      }
+      case 'stepHour':
+      case 'stepHours': {
+        if(!engine)throw new Error('Engine not initialized');
+        const result=runHourBatch(engine,msg.type==='stepHour'?1:msg.hours);
+        let warning:string|undefined;
+        if(!result.error&&result.completedTicks>0&&civilFromDays(engine.world.epochDays+engine.world.tick).d===1&&pack){
+          try{
+            const buf=engine.serialize();
+            post({type:'autosave',buf,tick:engine.world.tick,dateStr:engine.getUiSnapshot(0).dateStr},[buf.buffer as ArrayBuffer]);
+          }catch(error){warning='Autosave failed: '+String(error);}
+        }
+        post({type:'snapshot',snap:engine.getUiSnapshot(msg.sinceAlertId??0),stepComplete:true,...result,warning});
         break;
       }
       case 'step': {
@@ -105,6 +130,11 @@ self.onmessage = async (ev: MessageEvent) => {
         reply({ type: 'templatePreview', result: previewTemplate(msg.composition) });
         break;
       }
+      case 'movementPreview': {
+        if(!engine)throw new Error('Engine not initialized');
+        reply({type:'movementPreviewResult',result:previewMovement(engine.world,msg.units,msg.target,msg.synchronized===true,msg.specialMode)});
+        break;
+      }
       case 'trace': {
         if (!engine) return;
         const result = engine.trace(msg.req as TraceRequest);
@@ -122,7 +152,7 @@ self.onmessage = async (ev: MessageEvent) => {
         reply({ type: 'error', message: 'unknown message type: ' + msg.type });
     }
   } catch (err: any) {
-    reply({ type: 'error', message: String(err?.message ?? err), violations: err?.violations ?? undefined, stepFatal: msg.type === 'step' });
+    reply({ type: 'error', message: String(err?.message ?? err), violations: err?.violations ?? undefined, stepFatal: msg.type === 'step' || msg.type === 'stepHour' || msg.type === 'stepHours' || msg.type === 'applyTacticalOrders' });
   }
 };
 

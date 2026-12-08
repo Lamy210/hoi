@@ -1,0 +1,56 @@
+import {test,expect} from '@playwright/test';
+
+test('Escで未確定の地図命令だけを解除し、選択師団と日時を維持する',async({page})=>{
+  await page.goto('/hoi/');
+  await page.getByTestId('btn-new-game').click();
+  await page.getByTestId('btn-to-country').click();
+  await page.getByTestId('country-JPN').click();
+  await page.getByTestId('btn-start').click();
+  await expect(page.getByTestId('map-zoom-in')).toBeEnabled({timeout:30000});
+  await page.getByTestId('unit-marker-JP-13').click();
+  const selected=page.getByTestId('quick-selected-count');
+  await expect(selected).toBeVisible();
+  const count=await selected.innerText();
+  const date=await page.getByTestId('date').innerText();
+  await page.getByTestId('quick-move-selected').click();
+  await expect(page.getByTestId('quick-move-selected')).toHaveAttribute('aria-pressed','true');
+  await page.keyboard.press('Escape');
+  await expect(page.getByTestId('quick-move-selected')).toHaveAttribute('aria-pressed','false');
+  await expect(selected).toHaveText(count);
+  await page.getByTestId('map-box-select').click();
+  await expect(page.getByTestId('map-marquee-layer')).toBeVisible();
+  await page.keyboard.press('Escape');
+  await expect(page.getByTestId('map-marquee-layer')).toHaveCount(0);
+  await expect(selected).toHaveText(count);
+  await page.getByTestId('map-front-draw').click();
+  await expect(page.getByTestId('map-front-planner')).toBeVisible();
+  await page.keyboard.press('Escape');
+  await expect(page.getByTestId('map-front-planner')).toHaveCount(0);
+  await expect(page.getByTestId('pending-orders')).toHaveCount(0);
+  await expect(page.getByTestId('date')).toHaveText(date);
+  await expect(selected).toHaveText(count);
+  await page.keyboard.press('Escape');
+  await expect(selected).toHaveCount(0);
+});
+
+test('ショートカット長押しと修飾キー付き入力が意図しない時間進行を起こさない',async({page})=>{
+  await page.goto('/hoi/');
+  await page.getByTestId('btn-new-game').click();
+  await page.getByTestId('btn-to-country').click();
+  await page.getByTestId('country-JPN').click();
+  await page.getByTestId('btn-start').click();
+  await expect(page.getByTestId('map-zoom-in')).toBeEnabled({timeout:30000});
+  const paused=page.getByTestId('speed-0');
+  await expect(paused).toHaveClass(/active/);
+  await page.keyboard.press('Control+1');
+  await expect(paused).toHaveClass(/active/);
+  await page.keyboard.press('Control+2');
+  await expect(paused).toHaveClass(/active/);
+  await page.keyboard.down('Space');
+  await expect(page.getByTestId('speed-1')).toHaveClass(/active/);
+  await page.keyboard.down('Space');
+  await expect(page.getByTestId('speed-1')).toHaveClass(/active/);
+  await page.keyboard.up('Space');
+  await page.keyboard.press('Space');
+  await expect(paused).toHaveClass(/active/);
+});

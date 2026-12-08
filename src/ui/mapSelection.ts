@@ -41,3 +41,10 @@ export function mergeDivisionSelection(
   }
   return next.size>limit?null:[...next].sort((a,b)=>a-b);
 }
+
+/** Select the positions actually displayed on the map, including moving divisions. */
+export function displayedDivisionsInRectangle(positions:readonly {id:number;x:number;y:number}[],rect:ScreenRect):number[]{
+  const left=Math.min(rect.x1,rect.x2),right=Math.max(rect.x1,rect.x2),top=Math.min(rect.y1,rect.y2),bottom=Math.max(rect.y1,rect.y2);
+  if(![left,right,top,bottom].every(Number.isFinite))return [];
+  return [...new Set(positions.filter(p=>Number.isFinite(p.x)&&Number.isFinite(p.y)&&p.x>=left&&p.x<=right&&p.y>=top&&p.y<=bottom).map(p=>p.id))].sort((a,b)=>a-b);
+}

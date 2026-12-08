@@ -7,6 +7,7 @@ import type { UiMeta, UiSnapshot } from '../engine/ui';
 import type { TemplateComposition, TemplatePreview } from '../engine/military/templateStats';
 import type {GarrisonRouteDiagnosis} from '../engine/military/garrisonRouteDiagnostics';
 import type { TraceRequest, TraceResult } from '../engine/engine';
+import type {MovementPreview} from '../engine/military/movementPreview';
 import { appStore } from './store';
 import { saveAutosave } from './idb';
 
@@ -165,11 +166,12 @@ export class EngineClient {
   private requests = new Map<number, PendingRequest>();
   private loading = false;
   private stepping = false;
+  private directCommitPending=false;
   onSnapshotHook: (() => void) | null = null;
 
   async startGame(pack: Pack, opts: GameOptions): Promise<void> {
     this.dispose();
-    appStore.set({ pendingCommands: 0, speed: 0, snap: null, meta: null, alertLog: [], lastAlertId: 0, statusMessage: null });
+    appStore.set({ pendingCommands: 0, speed: 0, snap: null, meta: null, alertLog: [], commandRejections: [], lastAlertId: 0, statusMessage: null });
     const worker = new EngineWorker();
     this.worker = worker;
     worker.onmessage = (ev: MessageEvent) => {
@@ -201,13 +203,19 @@ export class EngineClient {
     if (m.type === 'snapshot') {
       const snap = m.snap as UiSnapshot;
       const st = appStore.get();
-      const alertLog = [...st.alertLog, ...(snap.alerts ?? []).filter(a => a.id > st.lastAlertId)];
+      const freshAlerts = (snap.alerts ?? []).filter(a => a.id > st.lastAlertId);
+      const alertLog = [...st.alertLog, ...freshAlerts];
+      const rejections = freshAlerts.filter(a => a.kind === 'commandRejected');
       if (alertLog.length > 100) alertLog.splice(0, alertLog.length - 100);
       const stepComplete = m.stepComplete === true;
       if (stepComplete) this.stepping = false;
-      appStore.set({ snap, alertLog, lastAlertId: snap.lastAlertId, pendingCommands: Math.max(0, st.pendingCommands - (m.appliedPlayerCommands ?? 0)),
+      appStore.set({ snap, alertLog, ...(rejections.length ? {commandRejections: [...st.commandRejections, ...rejections].slice(-10)} : {}), lastAlertId: snap.lastAlertId, pendingCommands: Math.max(0, st.pendingCommands - (m.appliedPlayerCommands ?? 0)),
         ...(stepComplete && m.error ? { speed: 0, statusMessage: String(m.error) } :
           m.warning ? { statusMessage: String(m.warning) } : {}) });
+      if(stepComplete&&this.directCommitPending){
+        this.directCommitPending=false;
+        if(!m.error&&appStore.get().pendingCommands>0)this.applyTacticalOrders(true);
+      }
       // An unrelated read-only snapshot must not release a step in flight.
       if (!this.stepping) this.onSnapshotHook?.();
     } else if (m.type === 'autosave') {
@@ -262,6 +270,40 @@ export class EngineClient {
     appStore.set({ pendingCommands: appStore.get().pendingCommands + 1 });
   }
 
+  /** Auto-commit a direct order at the next available Worker boundary.
+   * A mixed queue remains FIFO; never resubmit the command or advance time. */
+  directTacticalOrder(cmdType:'travelUnits'|'redirectUnits'|'haltUnits'|'attackUnits'|'attackMarchUnits'|'syncTravelUnits'|'paceTravelUnits'|'redeployUnits'|'withdrawUnits'|'appendTravelWaypoint',p:Record<string,unknown>):boolean{
+    if(!this.worker||this.loading)return false;
+    const st=appStore.get();
+    if(st.pendingCommands>0)return false;
+    try{this.command(cmdType,p);}
+    catch(error){appStore.set({statusMessage:String(error),speed:0});return false;}
+    if(this.stepping)this.directCommitPending=true;
+    else this.applyTacticalOrders(true);
+    return true;
+  }
+
+  /** Use the same in-flight barrier as a day step, without advancing game time. */
+  applyTacticalOrders(automatic=false):boolean{
+    const st=appStore.get();
+    if(!this.worker||this.loading||this.stepping||(!automatic&&st.speed!==0)||!st.pendingCommands)return false;
+    this.stepping=true;
+    try{this.send({type:'applyTacticalOrders',sinceAlertId:st.lastAlertId,...(automatic?{deferMixed:true}:{})});return true;}
+    catch(error){this.stepping=false;appStore.set({statusMessage:String(error),speed:0});return false;}
+  }
+
+  stepHour(sinceAlertId:number):boolean{
+    if(!this.worker||this.loading||this.stepping||appStore.get().speed!==0)return false;
+    this.stepping=true;
+    try{this.send({type:'stepHour',sinceAlertId});return true;}
+    catch(error){this.stepping=false;appStore.set({speed:0,statusMessage:String(error)});return false;}
+  }
+  stepHours(hours:number,sinceAlertId:number):boolean{
+    if(!this.worker||this.loading||this.stepping||!Number.isSafeInteger(hours)||hours<1||hours>24)return false;
+    this.stepping=true;
+    try{this.send({type:'stepHours',hours,sinceAlertId});return true;}
+    catch(error){this.stepping=false;appStore.set({speed:0,statusMessage:String(error)});return false;}
+  }
   step(ticks = 1, sinceAlertId: number): boolean {
     if (!this.worker || this.loading || this.stepping) return false;
     this.stepping = true;
@@ -297,7 +339,7 @@ export class EngineClient {
       const m = await this.request({ type: 'load', buf: copy }, 'loaded', 15000, [copy.buffer as ArrayBuffer]);
       if (m.ok) {
         const snap = m.snap as UiSnapshot;
-        appStore.set({ snap, pendingCommands: m.pendingPlayerCommands ?? 0, selection: { prov: null, unitId: null, country: null }, alertLog: snap.alerts ?? [], lastAlertId: snap.lastAlertId, meta: m.meta as UiMeta });
+        appStore.set({ snap, pendingCommands: m.pendingPlayerCommands ?? 0, selection: { prov: null, unitId: null, country: null }, alertLog: snap.alerts ?? [], commandRejections: [], lastAlertId: snap.lastAlertId, meta: m.meta as UiMeta });
         this.onSnapshotHook?.();
       }
       return { ok: m.ok as boolean, violations: m.violations as string[] | undefined };
@@ -310,6 +352,12 @@ export class EngineClient {
   async diagnoseGarrison(orderId:number):Promise<GarrisonRouteDiagnosis> {
     const m=await this.request({type:'diagnoseGarrison',orderId},'garrisonDiagnosis',8000);
     return m.result as GarrisonRouteDiagnosis;
+  }
+
+  async previewMovement(units:number[],target:number,synchronized=false,specialMode?:'paced'|'redeploy'):Promise<MovementPreview>{
+    if(this.loading)throw new Error('Load in progress');
+    const m=await this.request({type:'movementPreview',units,target,synchronized,specialMode},'movementPreviewResult',5000);
+    return m.result as MovementPreview;
   }
 
   async previewTemplate(composition: TemplateComposition): Promise<TemplatePreview> {
@@ -342,6 +390,7 @@ export class EngineClient {
     this.worker = null;
     this.loading = false;
     this.stepping = false;
+    this.directCommitPending=false;
     for (const p of this.requests.values()) {
       clearTimeout(p.timer);
       p.reject(new Error('Worker disposed'));

@@ -7,6 +7,7 @@ import { isCurrentRuleset } from './core/ruleset';
 import { capManpowerPools } from './systems/population';
 import { withDailyLabor } from './systems/labor';
 import { runAtomicTick } from './core/tickTransaction';
+import {tickSubdayMovement} from './systems/movement';
 import { daysFromCivil, civilFromDays } from './clock/date';
 import { monthlyOffset, registerSystem, runDailySystems, runMonthlySystems, runWeeklySystems } from './core/scheduler';
 import { registerAllSystems } from './systems';
@@ -14,7 +15,7 @@ import { buildWorld, WorldBuildError } from './scenario/build';
 import { serializeWorld, deserializeWorld } from './save/serialize';
 import { scenarioFingerprint } from './scenario/loader';
 import { buildUiMeta, buildUiSnapshot, type UiMeta, type UiSnapshot } from './ui';
-import { ORG_REGEN_BASE, unitCombatTrace, type PowerContrib } from './systems/combat';
+import { ORG_REGEN_BASE, unitCombatTrace,resolveHourlyCombat, type PowerContrib } from './systems/combat';
 import { SUPPLY_RADIUS_KM, dijkstraFrom } from './systems/logistics';
 import { registerEventsSystem } from './systems/events';
 import { relationContributors } from './diplomacy/treaties';
@@ -55,6 +56,10 @@ export interface Engine {
   readonly pack: Pack;
   readonly world: WorldState;
   stepTick(): void;
+  /** Advance one committed game hour; ordinary daily systems run only at midnight. */
+  stepHour():void;
+  /** Commit a bounded hour batch atomically in the live Worker. */
+  stepHours(hours:number):void;
   queuePlayerCommand(seq: number, cmdType: string, p: Record<string, unknown>): void;
   getUiSnapshot(sinceAlertId: number): UiSnapshot;
   getUiMeta(): UiMeta;
@@ -89,12 +94,20 @@ export function createEngine(inputPack: Pack, opts: CreateEngineOptions): Engine
     world.tick++;
     // 3) 日次・週次・月次システム（各システムが自分のoffset判定を行う）
     withDailyLabor(world,()=>runDailySystems(world));
+    world.hourOfDay=0;world.subdayTravelled=[];world.subdayBoundary=[];world.subdayEngaged=[];
     // Reconcile after laws and events, before monthly anchors.
     capManpowerPools(world);
     runWeeklySystems(world);
     runMonthlySystems(world);
   }
 
+  function executeHour():void{
+    const hour=world.hourOfDay??0;
+    if(hour===23){executeTick();return;}
+    world.hourOfDay=hour+1;
+    tickSubdayMovement(world,1/24,world.tick+1);
+    resolveHourlyCombat(world);
+  }
   const atomicTicks = opts.atomicTicks === true;
   const engine: Engine = {
     pack,
@@ -103,6 +116,17 @@ export function createEngine(inputPack: Pack, opts: CreateEngineOptions): Engine
       if (!isCurrentRuleset(world.runtime.rulesetVersion)) throw new Error('world ruleset does not match engine');
       if (atomicTicks) runAtomicTick(world, executeTick);
       else executeTick();
+    },
+    stepHour(){
+      if(!isCurrentRuleset(world.runtime.rulesetVersion))throw new Error('world ruleset does not match engine');
+      if(atomicTicks)runAtomicTick(world,executeHour);else executeHour();
+    },
+    stepHours(hours){
+      if(!Number.isSafeInteger(hours)||hours<0||hours>24)throw new Error('invalid hour count (0–24)');
+      if(!isCurrentRuleset(world.runtime.rulesetVersion))throw new Error('world ruleset does not match engine');
+      if(!hours)return;
+      // One checkpoint for a bounded batch, not 24 whole-world copies.
+      runAtomicTick(world,()=>{for(let h=0;h<hours;h++)executeHour();});
     },
     queuePlayerCommand(seq, cmdType, p) {
       world.runtime.commandsSinceLastTick.push({ issuer: 'player', seq, type: cmdType, p });

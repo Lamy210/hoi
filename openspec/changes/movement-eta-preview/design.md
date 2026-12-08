@@ -1,0 +1,5 @@
+# Design
+
+Reference: Paradox Tinto Talks #132 (2026-11-18) https://store.steampowered.com/news/app/3450310/view/716796267953389687 ; HOI4 community guide https://steamcommunity.com/sharedfiles/filedetails/?id=3135647527 ; EU5 walkthrough https://gekokujyou.com/post-1420/ . EU5 1.4 daily conversion reduced movement speed; 1.4.8 beta adds finer time-step rule. Do not assume exact current shortcut bindings.
+
+Current tick: each route edge consumes max(1,ceil(remaining segment days)), no carry. Later edges use current weather/supply/infrastructure/composition. Attack estimate is approach only, not victory or occupation. RPC bounded to 256 owned units, serialized by UI, stale responses ignored. Running previews refreshed every four day ticks. No extra sequences, journal, or save-format change. Future hourly migration: balance calibration, carry conservation, midnight economy, arrival/interrupt/retreat/access tests and benchmarks. Active route ETA, waypoints, screen-space box selection and map route-before-commit separate.

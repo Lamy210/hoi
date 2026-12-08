@@ -58,6 +58,19 @@ jobs:
       - run: npx openspec validate release-github-pages --strict
       - run: npx openspec validate scenario-pack-integrity --strict
       - run: npx openspec validate playable-map-controls --strict
+      - run: npx openspec validate map-command-cancellation --strict
+      - run: npx openspec validate map-attack-target-preview --strict
+      - run: npx openspec validate continuous-unit-motion --strict
+      - run: npx openspec validate tactical-orders-waypoints --strict
+      - run: npx openspec validate fractional-movement-budget --strict
+      - run: npx openspec validate continuous-offensive-march --strict
+      - run: npx openspec validate synchronized-land-arrival --strict
+      - run: npx openspec validate timed-manual-withdrawal --strict
+      - run: npx openspec validate subdaily-movement-clock --strict
+      - run: npx openspec validate hourly-combat-resolution --strict
+      - run: npx openspec validate hourly-occupation-withdrawal --strict
+      - run: npx openspec validate live-tactical-dispatch --strict
+      - run: npx openspec validate formation-paced-redeployment --strict
       - run: npx openspec validate save-session-recovery --strict
       - run: npx openspec validate division-training-production --strict
       - run: npx openspec validate formation-operation-scope-preview --strict

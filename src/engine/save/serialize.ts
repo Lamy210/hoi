@@ -21,7 +21,7 @@ import {portCapacitiesFromPack} from '../naval/portDefense';
 import { packFingerprint, scenarioFingerprint } from '../scenario/loader';
 import type { Pack } from '../scenario/types';
 
-export const SAVE_SCHEMA_VERSION = 23;
+export const SAVE_SCHEMA_VERSION = 28;
 
 export interface SaveHeader {
   v: number;
@@ -60,6 +60,9 @@ export function savePayloadChecksum(header: SaveHeader, stores: Record<string, u
 function packStores(w: WorldState): Record<string, unknown> {
   return {
     tick: w.tick,
+    ...(w.hourOfDay?{hourOfDay:w.hourOfDay,subdayTravelled:w.subdayTravelled??[],subdayBoundary:w.subdayBoundary??[]}:{}),
+    ...(w.hourOfDay&&w.subdayEngaged?.length?{subdayEngaged:w.subdayEngaged}:{}),
+    ...(w.runtime.activeBattles.size?{battleProvinces:[...w.runtime.activeBattles].sort((a,b)=>a-b)}:{}),
     difficulty: w.difficulty,
     playerCountry: w.playerCountry,
     epochDays: w.epochDays,
@@ -202,7 +205,7 @@ function deserializeWorldInternal(buf: Uint8Array, pack: Pack): LoadResult {
   if (!isRecord(blob)) return { world: null, violations: ['invalid save root'] };
   const h = blob.header;
   if (!isRecord(h)) return { world: null, violations: ['header missing or invalid'] };
-  if (h.v !== SAVE_SCHEMA_VERSION && h.v !== 22 && h.v !== 21 && h.v !== 20 && h.v !== 19 && h.v !== 18 && h.v !== 17 && h.v !== 16 && h.v !== 15 && h.v !== 14 && h.v !== 13 && h.v !== 12 && h.v !== 11 && h.v !== 10 && h.v !== 9 && h.v !== 8 && h.v !== 7 && h.v !== 6 && h.v !== 5 && h.v !== 4) violations.push('unsupported save version: ' + h.v);
+  if (h.v !== SAVE_SCHEMA_VERSION && h.v !== 27 && h.v !== 26 && h.v !== 25 && h.v !== 24 && h.v !== 23 && h.v !== 22 && h.v !== 21 && h.v !== 20 && h.v !== 19 && h.v !== 18 && h.v !== 17 && h.v !== 16 && h.v !== 15 && h.v !== 14 && h.v !== 13 && h.v !== 12 && h.v !== 11 && h.v !== 10 && h.v !== 9 && h.v !== 8 && h.v !== 7 && h.v !== 6 && h.v !== 5 && h.v !== 4) violations.push('unsupported save version: ' + h.v);
   if (h.schema !== 'orbis-save') violations.push('unknown schema: ' + h.schema);
   // v4–22 have no authenticated ruleset identity. Preserve their existing
   // development migration path; if a version is supplied, never ignore it.
@@ -241,6 +244,12 @@ function deserializeWorldInternal(buf: Uint8Array, pack: Pack): LoadResult {
   if (s.tick !== h.tick || s.epochDays !== h.epochDays || s.playerCountry !== h.playerCountry || s.difficulty !== h.difficulty) {
     return { world: null, violations: ['header and stores mismatch'] };
   }
+  if(s.hourOfDay!==undefined||s.subdayTravelled!==undefined||s.subdayBoundary!==undefined){
+    const validIds=(ids:unknown):ids is number[]=>Array.isArray(ids)&&ids.length<=s.units.length&&ids.every((id,j)=>Number.isSafeInteger(id)&&id>0&&(j===0||ids[j-1]<id)&&s.units.some((u:any)=>u.id===id));
+    if(h.v<26||!Number.isInteger(s.hourOfDay)||s.hourOfDay<1||s.hourOfDay>23||!validIds(s.subdayTravelled)||!validIds(s.subdayBoundary)||!s.subdayBoundary.every((id:number)=>s.subdayTravelled.includes(id)))return {world:null,violations:['invalid subday clock']};
+  }
+  if(s.subdayEngaged!==undefined&&(h.v<27||!s.hourOfDay||!Array.isArray(s.subdayEngaged)||!Array.isArray(s.units)||s.subdayEngaged.length>s.units.length||s.subdayEngaged.some((id:any,j:number)=>!Number.isSafeInteger(id)||id<1||(j>0&&s.subdayEngaged[j-1]>=id)||!s.units.some((u:any)=>u.id===id))))return {world:null,violations:['invalid hourly engagement ledger']};
+  if(s.battleProvinces!==undefined&&(h.v<27||!Array.isArray(s.battleProvinces)||s.battleProvinces.length>pack.provinces.length||s.battleProvinces.some((p:any,j:number)=>!Number.isInteger(p)||p<0||p>=pack.provinces.length||(j>0&&s.battleProvinces[j-1]>=p))))return {world:null,violations:['invalid active battle provinces']};
   if (h.v === 4 && (s.trainingQueue !== undefined || (Array.isArray(s.units) && s.units.some((u: any) => u?.templateId !== undefined)))) return { world: null, violations: ['v4 contains v5 data'] };
   if (h.v >= 5 && !Array.isArray(s.trainingQueue)) return { world: null, violations: ['training queue missing'] };
   if (h.v < 6 && (s.commandWatermarks !== undefined || s.pendingCommands !== undefined)) return { world: null, violations: ['legacy save contains v6 commands'] };
@@ -323,6 +332,12 @@ function deserializeWorldInternal(buf: Uint8Array, pack: Pack): LoadResult {
       if (!Number.isInteger(u.owner) || u.owner < 0 || u.owner >= ctryCount) violations.push('unit owner out of range: ' + u.id);
       if (!Number.isInteger(u.loc) || u.loc < 0 || u.loc >= provCount) violations.push('unit loc out of range: ' + u.id);
       if (![u.manpower, u.infEquipment, u.artEquipment].every((n) => Number.isFinite(n) && n >= 0)) violations.push('invalid stock in unit: ' + u.id);
+      if(u.travelMode!==undefined||u.travelSpeedCap!==undefined){
+        if(h.v<28||!['paced','redeploy'].includes(u.travelMode)||!Array.isArray(u.path)||u.path.length<2||!Number.isInteger(u.segIdx)||u.segIdx<0||u.segIdx>=u.path.length-1||u.path[u.segIdx]!==u.loc||u.departureTick!==undefined||u.withdrawalTarget!==undefined||
+          (u.travelMode==='paced'?(!Number.isFinite(u.travelSpeedCap)||u.travelSpeedCap<=0):u.travelSpeedCap!==undefined))violations.push('invalid special travel: '+u.id);
+      }
+      if(u.withdrawalTarget!==undefined&&(h.v<25||!Number.isSafeInteger(u.withdrawalTarget)||u.withdrawalTarget<0||u.withdrawalTarget>=provCount||!Array.isArray(u.path)||u.path.length!==2||u.path[0]!==u.loc||u.path[1]!==u.withdrawalTarget||u.segIdx!==0||!Number.isFinite(u.segDays)||u.segDays<=0||!Number.isFinite(u.segProgress)||u.segProgress<0||u.segProgress>=u.segDays||u.departureTick!==undefined))violations.push('invalid withdrawal route: '+u.id);
+      if(u.departureTick!==undefined&&(h.v<24||!Number.isSafeInteger(u.departureTick)||u.departureTick<h.tick||!Array.isArray(u.path)||u.path.length<2||u.segIdx!==0||u.segProgress!==0||u.path[0]!==u.loc))violations.push('invalid synchronized departure: '+u.id);
       if ((h.v < 8 && u.manualHold !== undefined) || (u.manualHold !== undefined && typeof u.manualHold !== 'boolean')) violations.push('invalid manual hold');
       if((h.v<19&&u.frontlinePriority!==undefined)||
         (u.frontlinePriority!==undefined&&
@@ -400,6 +415,8 @@ function deserializeWorldInternal(buf: Uint8Array, pack: Pack): LoadResult {
     difficulty: h.difficulty as 0 | 1 | 2,
     playerCountry: h.playerCountry,
     tick: s.tick,
+    hourOfDay:s.hourOfDay??0,
+    subdayTravelled:s.subdayTravelled??[],subdayBoundary:s.subdayBoundary??[],subdayEngaged:s.subdayEngaged??[],
     epochDays: s.epochDays,
     daysPerMonth: s.daysPerMonth,
     prov: {
@@ -501,7 +518,7 @@ function deserializeWorldInternal(buf: Uint8Array, pack: Pack): LoadResult {
       graphEff: new Map<number, number[]>(),
       unitSupplyFactor: new Map<number, number>(),
       supplyDirty: true,
-      activeBattles: new Set<number>(),
+      activeBattles: new Set<number>(s.battleProvinces??[]),
       weatherWeek: -1,
       weatherByProv: [],
       decisionLog: {},

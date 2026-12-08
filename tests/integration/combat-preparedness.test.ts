@@ -95,11 +95,11 @@ describe('live combat preparedness v20',()=>{
   });
 
   it('saves bounded levels, detects tampering, and preserves historical v19 integrity',async()=>{
-    expect(SAVE_SCHEMA_VERSION).toBe(23);
     const {e,w,u}=await ready();
     u.entrenchment=MAX_ENTRENCHMENT;
     u.preparation=MAX_PREPARATION;
     const before=hashWorld(w),bytes=e.serialize();
+    expect((decode(bytes) as {header:{v:number}}).header.v).toBe(SAVE_SCHEMA_VERSION);
     const restored=await createTestEngine(1,6281,'KOR');
     expect(restored.loadFrom(bytes).ok).toBe(true);
     expect(hashWorld(restored.world)).toBe(before);

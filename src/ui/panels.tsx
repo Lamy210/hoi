@@ -1,3 +1,4 @@
+import {hourDuration} from './movementEtaText';
 // パネル群 — 警告フィード／コンテキストパネル／セーブ・ロード／設定／AI判断ログ／外交（phase4）
 import { customTemplateStats } from '../engine/military/customTemplates';
 import { OCCUPATION_DAYS } from '../engine/systems/combat';
@@ -10,6 +11,7 @@ import { useEffect, useState } from 'react';
 import { useApp } from './App';
 import { appStore, fmtNumber } from './store';
 import { t } from './i18n';
+import { formatAlertText } from './alertText';
 import { engineClient } from './engineClient';
 import { saveSlot, loadSlot, listSlots, deleteSlot, MANUAL_SLOTS } from './idb';
 import { exportSaveFile, importSaveFile } from './fileTransfer';
@@ -31,9 +33,7 @@ export function AlertFeed() {
             if (a.province !== undefined) appStore.set({ selection: { prov: a.province, unitId: null, country: null }, mapMode: a.kind === 'supplyCut' ? 'supply' : st.mapMode });
           }}
         >
-          {a.params && (a.params.ja || a.params.en)
-            ? (lang === 'ja' ? a.params.ja : a.params.en) || t(lang, a.msgKey, a.params)
-            : t(lang, a.msgKey, a.params)}
+          {formatAlertText(lang,a)}
         </div>
       ))}
     </div>
@@ -199,6 +199,7 @@ export function ContextPanel() {
         <h4>{t(lang, 'panel.unit')} #{u.id} — {lang === 'ja' ? divisionTemplate(u.templateId ?? 'standard-v1')?.nameJa : divisionTemplate(u.templateId ?? 'standard-v1')?.nameEn}</h4>
         <DivisionResources unit={u} lang={lang} context/>
         {u.moving && u.nextProvince>=0 && <div data-testid="unit-segment-progress" className="kv"><span>{lang==='ja'?'次の到着州':'Next province'}: {lang==='ja'?meta.provNameJa[u.nextProvince]:meta.provNameEn[u.nextProvince]}</span><span>{u.segmentDays>0?Math.min(100,Math.floor(100*u.segmentProgress/u.segmentDays)):0}%</span></div>}
+        {u.owner===snap.playerCountry&&u.moving&&<div className="kv" data-testid="unit-arrival-eta"><span>{lang==='ja'?'到着予定（概算）':'Estimated arrival'}</span><span>{u.movementEta?(u.movementEta.hourly?(lang==='ja'?`残り約${hourDuration(u.movementEta.hourly.hours,lang)} · ${u.movementEta.hourly.arrivalDateTime}`:`~${hourDuration(u.movementEta.hourly.hours,lang)} · ${u.movementEta.hourly.arrivalDateTime}`):(lang==='ja'?`残り約${u.movementEta.days}日 · ${u.movementEta.arrivalDate}`:`~${u.movementEta.days} days · ${u.movementEta.arrivalDate}`)):(lang==='ja'?'予測不可':'Unavailable')}</span></div>}
         <div className="kv"><span className="k">{t(lang, 'units.location')}</span><span data-testid="unit-location">{lang === 'ja' ? meta.provNameJa[u.loc] : meta.provNameEn[u.loc]} ({meta.provIds[u.loc]})</span></div>
         <div className="kv"><span className="k">{t(lang, 'panel.org')}</span><span data-testid="unit-org">{Math.round(u.org)} / 100</span></div>
         <div className="kv" data-testid="unit-entrenchment"><span className="k">{lang==='ja'?'塹壕化（防御）':'Entrenchment (defense)'}</span><span>{u.entrenchment??0} / 6 · +{Math.round((u.entrenchment??0)*5)}%</span></div>
@@ -815,11 +816,18 @@ function relValueOf(snap: import('../engine/ui').UiSnapshot, a: number, b: numbe
 
 export function PendingOrders() {
   const st = useApp();
-  if (!st.pendingCommands) return null;
-  return <div className="row pending-orders" data-testid="pending-orders" role="status">
-    <span>{t(st.lang, 'game.pendingOrders', { count: st.pendingCommands })}</span>
-    {st.speed === 0 && <button data-testid="apply-pending" onClick={() => engineClient.step(1, appStore.get().lastAlertId)}>{t(st.lang, 'game.stepDay')}</button>}
-  </div>;
+  if (!st.pendingCommands && !st.commandRejections.length) return null;
+  return <>
+    {st.commandRejections.length>0 && <section className="command-rejections" data-testid="command-rejections" aria-label={st.lang==='ja'?'却下された命令':'Rejected orders'}>
+      <div className="row"><strong>{st.lang==='ja'?'命令を実行できませんでした':'Orders could not be executed'}</strong>
+        <button type="button" data-testid="dismiss-command-rejections" onClick={()=>appStore.set({commandRejections:[]})}>{st.lang==='ja'?'確認済み':'Dismiss'}</button></div>
+      <ul role="alert">{st.commandRejections.map(a=><li key={a.id}>{formatAlertText(st.lang,a)}</li>)}</ul>
+    </section>}
+    {st.pendingCommands>0 && <div className="row pending-orders" data-testid="pending-orders" role="status">
+      <span>{t(st.lang, 'game.pendingOrders', { count: st.pendingCommands })}</span>
+      {st.speed === 0 && <><button data-testid="apply-tactical-orders" onClick={()=>engineClient.applyTacticalOrders()}>{t(st.lang,'game.applyTacticalOrders')}</button><button data-testid="apply-pending" onClick={() => engineClient.step(1, appStore.get().lastAlertId)}>{t(st.lang, 'game.stepDay')}</button></>}
+    </div>}
+  </>;
 }
 
 export function RecruitmentPanel() {

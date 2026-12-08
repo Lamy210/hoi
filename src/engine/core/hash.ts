@@ -14,6 +14,9 @@ function hashUnit(h: number, u: Unit): number {
   h = mixInt(h, u.segIdx);
   h = mixFloat(h, u.segProgress);
   h = mixFloat(h, u.segDays);
+  if(u.withdrawalTarget!==undefined){h=mixStr(h,'manual-withdrawal');h=mixFloat(h,u.withdrawalTarget);}
+  if(u.departureTick!==undefined){h=mixStr(h,'sync-departure');h=mixFloat(h,u.departureTick);}
+  if(u.travelMode!==undefined){h=mixStr(h,'special-travel');h=mixStr(h,u.travelMode);h=mixFloat(h,u.travelSpeedCap??0);}
   h = mixFloat(h, u.manpower);
   h = mixFloat(h, u.maxManpower);
   h = mixFloat(h, u.infEquipment);
@@ -35,6 +38,14 @@ export function hashWorld(w: WorldState, legacy = false, includeHierarchy = true
   h = mixInt(h, w.seed);
   h = mixInt(h, w.difficulty);
   h = mixInt(h, w.tick);
+  if(w.hourOfDay){
+    h=mixStr(h,'subday-clock');h=mixInt(h,w.hourOfDay);
+    for(const ids of [w.subdayTravelled??[],w.subdayBoundary??[]]){
+      h=mixInt(h,ids.length);for(const id of ids)h=mixFloat(h,id);
+    }
+  }
+  if(w.hourOfDay&&w.subdayEngaged?.length){h=mixStr(h,'hourly-engaged');h=mixInt(h,w.subdayEngaged.length);for(const id of w.subdayEngaged)h=mixFloat(h,id);}
+  if(w.runtime.activeBattles.size){h=mixStr(h,'active-battles');h=mixInt(h,w.runtime.activeBattles.size);for(const p of [...w.runtime.activeBattles].sort((a,b)=>a-b))h=mixInt(h,p);}
   h = mixInt(h, w.epochDays);
   h = mixInt(h, w.daysPerMonth);
 

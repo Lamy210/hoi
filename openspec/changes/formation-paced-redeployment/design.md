@@ -1,0 +1,3 @@
+# Design
+
+Same-origin paced travel uses a persisted speed cap; redeploy is an explicit abstract infrastructure mode (3x ordinary speed, 20 org cost, minimum infra3, own control, peace, land-only). These numerical tuning defaults are design assumptions, not measured balance or a railway simulation. Every route is validated before applying; state is hashed and validated in save schema28, ruleset16. Normal route edit releases special mode; committed segment remains committed. Lost access or war cancels at confirmed tile. UI preview uses the same pure planner. No actual rail graph, congestion, wartime redeployment or sea transit. Stacked on #146. CI pending.

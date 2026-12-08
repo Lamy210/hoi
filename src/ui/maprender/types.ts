@@ -7,7 +7,11 @@ export interface MapUnitMarker {
   battle: boolean;
   label: string;
   selected: boolean;
+  /** Owned divisions represented by this marker, used for screen-space selection. */
+  ownedUnitIds?:number[];
   moving: boolean;
+  /** Stable identity and committed segment for an individually moving division. */
+  motion?: {unitId:number;nextProvince:number;progress:number;days:number};
 }
 
 export interface MapFrontOverlay {
@@ -35,7 +39,11 @@ export interface MapRenderer {
   /** Overlay is inert when the selected pack has no maritime catalog. */
   setPortOverlay(ports:MapPortMarker[],onSelect:(province:number)=>void):void;
   setFrontOverlay(fronts: MapFrontOverlay[]): void;
-  setUnitOverlay(markers: MapUnitMarker[], routes: number[][]): void;
+  /** Read-only candidate anchors supplied by the engine snapshot, not a command. */
+  setAttackTargets(provinces: number[]): void;
+  /** Read-only, uncommitted route projection. */
+  setPreviewRoutes(routes:number[][]):void;
+  setUnitOverlay(markers: MapUnitMarker[], routes: number[][], clock?: {tick:number;speed:number}): void;
   /** 準備完了まで待機（初回描画可能になったらresolve） */
   whenReady(): Promise<void>;
   /** プロヴィンス配色を差分更新（dirtyのみ。spec: 差分再描画） */
@@ -48,6 +56,8 @@ export interface MapRenderer {
   projectProvince(prov: number): {x:number;y:number} | null;
   /** 状態ハッシュから決定論的に全配色を再構築（モード切替時） */
   rebuildAll(colors: string[]): void;
+  getUnitPositions():{id:number;x:number;y:number}[];
+  panBy(dx:number,dy:number):void;
   zoomBy(factor: number): void;
   resetView(): void;
   focusProvince(prov: number): void;

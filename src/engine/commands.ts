@@ -7,7 +7,10 @@ import { allocateAiSequence } from './core/sequence';
 import { issuerCountry, registerCommand } from './core/command';
 import { addAlert, atWar, type Cmd, type TreatyType, type WorldState } from './core/state';
 import { getEdge } from './map/adjacency';
-import { findPath, segmentDays, planMovementEdit } from './systems/movement';
+import {planSynchronizedTravel} from './military/synchronizedTravel';
+import {planManualWithdrawal} from './military/manualWithdrawal';
+import { findPath, segmentDays, planMovementEdit,planTravelWaypoint,planOffensiveMarch ,clearSpecialTravel,REDEPLOY_ORG_COST } from './systems/movement';
+import {planSpecialTravel} from './military/specialTravel';
 import { applyRelationDelta, endWar, startWar, warScoreFor } from './military/war';
 import { UNIT_MAX_ART_EQUIPMENT, UNIT_MAX_INF_EQUIPMENT, UNIT_MAX_MANPOWER } from './scenario/unitCosts';
 import { autoAssignCommander, releaseCommander } from './military/commanders';
@@ -1062,9 +1065,30 @@ export function registerAllCommands(): void {
       const target=kind==='haltUnits'?null:p.target as number;
       for(const id of p.units as number[]){
         const u=w.units.find(x=>x.id===id)!;
+        delete u.departureTick;delete u.withdrawalTarget;clearSpecialTravel(u);
         Object.assign(u,planMovementEdit(w,u,target)!);
         if(issuer==='player')u.manualHold=true;
       }
+    },
+  });
+
+  registerCommand('appendTravelWaypoint', {
+    validate(w,p,issuer){
+      const country=actorCountry(w,issuer),ids=p.units,target=p.target as number;
+      if(issuer!=='player'||country===null||!w.countries.alive[country])return 'badIssuer';
+      if(!Array.isArray(ids)||!ids.length||ids.length>256||!ids.every(Number.isSafeInteger)||new Set(ids).size!==ids.length)return 'badParams';
+      if(!Number.isInteger(target)||target<0||target>=w.prov.count)return 'badTarget';
+      if(atWar(w,country,w.prov.controller[target]))return 'useAttack';
+      for(const id of ids){
+        const u=w.units.find(x=>x.id===id&&!x.destroyed);
+        if(!u||u.owner!==country)return 'notYourUnit';
+        if(u.encircled||w.runtime.activeBattles.has(u.loc))return 'unitBusy';
+        if(!planTravelWaypoint(w,u,target))return 'noPath';
+      }
+      return null;
+    },
+    apply(w,p){
+      for(const id of p.units as number[]){const u=w.units.find(x=>x.id===id)!;delete u.departureTick;delete u.withdrawalTarget;clearSpecialTravel(u);Object.assign(u,planTravelWaypoint(w,u,p.target as number)!);u.manualHold=true;}
     },
   });
 
@@ -1095,6 +1119,75 @@ export function registerAllCommands(): void {
         u.path = [u.loc, target]; u.segIdx = 0; u.segProgress = 0;
         u.segDays = segmentDays(w, u.loc, target,u);
       }
+    },
+  });
+
+  registerCommand('withdrawUnits',{
+    validate(w,p,issuer){
+      if(issuer!=='player')return 'badIssuer';
+      const ids=p.units;
+      if(!Array.isArray(ids)||!ids.length||ids.length>256||!ids.every(Number.isSafeInteger)||new Set(ids).size!==ids.length)return 'badParams';
+      for(const id of ids){
+        const u=w.units.find(x=>x.id===id&&!x.destroyed&&x.owner===w.playerCountry);
+        if(!u)return 'notYourUnit';
+        if(!w.runtime.activeBattles.has(u.loc)||u.encircled||u.withdrawalTarget!==undefined)return 'unitBusy';
+        if(!planManualWithdrawal(w,u))return 'noSafeRetreat';
+      }
+      return null;
+    },
+    apply(w,p){
+      const plans=(p.units as number[]).map(id=>{const u=w.units.find(x=>x.id===id)!;return {u,plan:planManualWithdrawal(w,u)!};});
+      for(const {u,plan} of plans){delete u.departureTick;clearSpecialTravel(u);Object.assign(u,plan);u.manualHold=true;}
+    },
+  });
+  for(const [type,mode] of [['paceTravelUnits','paced'],['redeployUnits','redeploy']] as const)registerCommand(type,{
+    validate(w,p,issuer){return issuer==='player'?planSpecialTravel(w,p.units,p.target,mode).reason:'badIssuer';},
+    apply(w,p){
+      const result=planSpecialTravel(w,p.units,p.target,mode);
+      if(result.reason)throw new Error(result.reason);
+      for(const item of result.units){
+        const u=w.units.find(x=>x.id===item.unitId)!;
+        clearSpecialTravel(u);delete u.departureTick;
+        Object.assign(u,item.plan);u.travelMode=mode;u.manualHold=true;
+        if(item.speedCap!==undefined)u.travelSpeedCap=item.speedCap;
+        if(mode==='redeploy')u.org=Math.max(0,u.org-REDEPLOY_ORG_COST);
+      }
+    },
+  });
+  registerCommand('syncTravelUnits',{
+    validate(w,p,issuer){return issuer==='player'?planSynchronizedTravel(w,p.units,p.target).reason:'badIssuer';},
+    apply(w,p){
+      const result=planSynchronizedTravel(w,p.units,p.target);
+      if(result.reason)throw new Error(result.reason);
+      for(const entry of result.units){
+        const u=w.units.find(x=>x.id===entry.unitId)!;
+        delete u.departureTick;
+        if(!entry.plan.path.length)continue;
+        Object.assign(u,entry.plan);u.manualHold=true;
+        if(entry.waitDays>0)u.departureTick=w.tick+entry.waitDays;
+      }
+    },
+  });
+
+  registerCommand('attackMarchUnits',{
+    validate(w,p,issuer){
+      const country=actorCountry(w,issuer),ids=p.units,target=p.target as number;
+      if(issuer!=='player'||country===null||!w.countries.alive[country])return 'badIssuer';
+      if(!Array.isArray(ids)||!ids.length||ids.length>256||!ids.every(Number.isSafeInteger)||new Set(ids).size!==ids.length)return 'badParams';
+      if(!Number.isInteger(target)||target<0||target>=w.prov.count)return 'badTarget';
+      if(!atWar(w,country,w.prov.controller[target]))return 'notAtWar';
+      for(const id of ids){
+        const u=w.units.find(x=>x.id===id&&!x.destroyed);
+        if(!u||u.owner!==country)return 'notYourUnit';
+        if(u.path.length||u.encircled||w.runtime.activeBattles.has(u.loc)||u.org<=0)return 'unitBusy';
+        if(w.prov.controller[u.loc]!==country)return 'notControlledByYou';
+        if(!planOffensiveMarch(w,u,target))return 'noPath';
+      }
+      return null;
+    },
+    apply(w,p){
+      const plans=(p.units as number[]).map(id=>{const u=w.units.find(x=>x.id===id)!;return {u,plan:planOffensiveMarch(w,u,p.target as number)!};});
+      for(const {u,plan} of plans){Object.assign(u,plan);u.manualHold=true;}
     },
   });
 

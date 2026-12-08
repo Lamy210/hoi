@@ -25,6 +25,10 @@ export interface Unit {
   segIdx: number;
   segProgress: number; // 現在セグメントの進捗日数
   segDays: number; // 現在セグメントの所要日数（0=移動していない）
+  travelMode?:'paced'|'redeploy'; // 特殊陸上移動
+  travelSpeedCap?:number; // 同速行軍の最大速度倍率
+  withdrawalTarget?:number; // 手動撤退
+  departureTick?:number; // 同時到着計画: この日付までは出発しない
   manpower: number;
   maxManpower: number;
   // 装備2財（phase2-equipment-production）: 歩兵装備・火砲
@@ -196,6 +200,11 @@ export interface WorldState {
   difficulty: 0 | 1 | 2; // easy / normal / hard
   playerCountry: number; // プレイヤーが操作する国家（AI対象外）
   tick: number;
+  /** Completed hours in the current day (0..23). Absent at old/day-boundary states. */
+  hourOfDay?:number;
+  subdayTravelled?:number[];
+  subdayBoundary?:number[];
+  subdayEngaged?:number[]; // already engaged today; no daily replenishment
   epochDays: number; // epochのdaysFromCivil値
   daysPerMonth: number;
 

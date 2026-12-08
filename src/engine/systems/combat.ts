@@ -7,8 +7,9 @@ import type { TemplateStats } from '../military/templateStats';
 import { deriveStream } from '../core/rng';
 import { addAlert, atWar, effectiveSupply, type Unit, type WorldState } from '../core/state';
 import { registerSystem } from '../core/scheduler';
-import { tickMovement } from './movement';
+import { tickMovement,isCombatPresent,isWithdrawing,safeWithdrawalDestination,segmentDays,clearSpecialTravel } from './movement';
 import { reinforceIdleUnits } from './reinforcement';
+import {recomputeSupply} from './logistics';
 import { weatherAttackMod, weatherOrgMod } from './weather';
 import { commanderMod, commanderTrait, releaseCommander } from '../military/commanders';
 import { techMods } from './research';
@@ -116,8 +117,7 @@ interface Sides {
 function gatherBattles(w: WorldState): Map<number, Sides> {
   const map = new Map<number, Sides>();
   for (const u of w.units) {
-    if (u.destroyed) continue;
-    if (u.path.length > 0) continue; // 移動中は戦闘不参加
+    if (!isCombatPresent(w,u)) continue;
     const ctrl = w.prov.controller[u.loc];
     if (u.owner === ctrl) {
       const s = map.get(u.loc) ?? { attackers: [], defenders: [] };
@@ -132,9 +132,9 @@ function gatherBattles(w: WorldState): Map<number, Sides> {
   return map;
 }
 
-function resolveBattle(w: WorldState, provIdx: number, sides: Sides, engagedUnitIds: Set<number>): void {
+function resolveBattle(w: WorldState, provIdx: number, sides: Sides, engagedUnitIds: Set<number>,duration=1,hourKey?:string,timedRetreat=false): void {
   const prov = w.prov;
-  const rng = deriveStream(w.seed, 'combat', prov.id[provIdx] + ':' + String(w.tick));
+  const rng = deriveStream(w.seed, 'combat', prov.id[provIdx] + ':' + (hourKey??String(w.tick)));
   const t = TERRAIN_DATA[prov.terrain[provIdx]];
   const byId = (a: Unit, b: Unit) => a.id - b.id;
   const attackers = sides.attackers.slice().sort(byId);
@@ -166,10 +166,10 @@ function resolveBattle(w: WorldState, provIdx: number, sides: Sides, engagedUnit
   const battleWar = frontA.length > 0 && frontD.length > 0 ? warOfPair(frontA[0].owner, w.prov.controller[provIdx]) : null;
   if (battleWar) {
     for (let i = 0; i < frontA.length; i++) {
-      addContribution(battleWar, frontA[i].owner, ((12 * ratioA) / 10) * (powersA[i] / sumA));
+      addContribution(battleWar, frontA[i].owner, ((12 * duration * ratioA) / 10) * (powersA[i] / sumA));
     }
     for (let i = 0; i < frontD.length; i++) {
-      addContribution(battleWar, frontD[i].owner, ((12 * (1 - ratioA)) / 10) * (powersD[i] / sumD));
+      addContribution(battleWar, frontD[i].owner, ((12 * duration * (1 - ratioA)) / 10) * (powersD[i] / sumD));
     }
   }
 
@@ -177,8 +177,8 @@ function resolveBattle(w: WorldState, provIdx: number, sides: Sides, engagedUnit
   // ratio, then on each engaged unit's independent defensive capacity.
   // Defense holds the province; breakthrough protects attacking divisions.
   // Both protection factors are bounded: even entrenched armies take losses.
-  const totalDmgToDef = 12 * ratioA;
-  const totalDmgToAtt = 12 * (1 - ratioA);
+  const totalDmgToDef = 12 * duration * ratioA;
+  const totalDmgToAtt = 12 * duration * (1 - ratioA);
   for (const u of frontD) {
     const capacity = unitProtectionPoints(w,u,'defense',t.def);
     const dmg = (totalDmgToDef / Math.max(1, frontD.length)) *
@@ -189,8 +189,8 @@ function resolveBattle(w: WorldState, provIdx: number, sides: Sides, engagedUnit
     u.artEquipment = Math.max(0, u.artEquipment - dmg * 1.2);
     trimUnitEquipment(w,u.id,'infantry',u.infEquipment);
     trimUnitEquipment(w,u.id,'artillery',u.artEquipment);
-    u.exp = Math.min(5, u.exp + 0.005);
-    bumpCommanderExp(w, u, 0.01);
+    u.exp = Math.min(5, u.exp + 0.005 * duration);
+    bumpCommanderExp(w, u, 0.01 * duration);
   }
   for (const u of frontA) {
     const capacity = unitProtectionPoints(w,u,'breakthrough',t.atk);
@@ -202,8 +202,8 @@ function resolveBattle(w: WorldState, provIdx: number, sides: Sides, engagedUnit
     u.artEquipment = Math.max(0, u.artEquipment - dmg * 1.2);
     trimUnitEquipment(w,u.id,'infantry',u.infEquipment);
     trimUnitEquipment(w,u.id,'artillery',u.artEquipment);
-    u.exp = Math.min(5, u.exp + 0.005);
-    bumpCommanderExp(w, u, 0.01);
+    u.exp = Math.min(5, u.exp + 0.005 * duration);
+    bumpCommanderExp(w, u, 0.01 * duration);
   }
 
   // 崩壊チェック（戦力枯渇）
@@ -214,11 +214,11 @@ function resolveBattle(w: WorldState, provIdx: number, sides: Sides, engagedUnit
     }
   }
 
-  // 撤退判定（org < 20%）
+  // 時間進行では敗走も移動経路として開始する。
   for (const u of [...frontA, ...frontD]) {
     if (u.destroyed || u.encircled) continue;
-    if (u.org < RETREAT_ORG) {
-      retreatUnit(w, u);
+    if (u.org < RETREAT_ORG && !isWithdrawing(u)) {
+      if(timedRetreat)beginTimedRetreat(w,u);else retreatUnit(w, u);
     }
   }
 }
@@ -233,8 +233,7 @@ export function chooseRetreatProvince(w: WorldState, u: Unit): number | null {
   for (let i = w.adj.offsets[u.loc]; i < w.adj.offsets[u.loc + 1]; i++) {
     if (w.adj.strait[i]) continue;
     const p = w.adj.targets[i];
-    if (w.prov.controller[p] !== u.owner) continue;
-    if (w.units.some(x => !x.destroyed && x.loc === p && atWar(w, u.owner, x.owner))) continue;
+    if (!safeWithdrawalDestination(w,u,p)) continue;
     let enemyBorders = 0;
     for (let j = w.adj.offsets[p]; j < w.adj.offsets[p + 1]; j++) {
       if (!w.adj.strait[j] && atWar(w, u.owner, w.prov.controller[w.adj.targets[j]])) enemyBorders++;
@@ -249,6 +248,19 @@ export function chooseRetreatProvince(w: WorldState, u: Unit): number | null {
   return best;
 }
 
+/** Hourly defeat: the division remains in contact until a safe retreat
+ * route is completed. No organization boost or teleport. */
+function beginTimedRetreat(w:WorldState,u:Unit):void{
+  clearSpecialTravel(u);
+  const target=chooseRetreatProvince(w,u);
+  const duration=target===null?Infinity:segmentDays(w,u.loc,target,u);
+  delete u.departureTick;
+  if(target===null||!Number.isFinite(duration)||duration<=0){
+    u.encircled=true;u.path=[];u.segIdx=0;u.segProgress=0;u.segDays=0;return;
+  }
+  u.path=[u.loc,target];u.segIdx=0;u.segProgress=0;u.segDays=duration;
+  u.withdrawalTarget=target;
+}
 /** Battle loser retreats to a safe nearby controlled tile; otherwise encircled. */
 function retreatUnit(w: WorldState, u: Unit): void {
   const best = chooseRetreatProvince(w, u);
@@ -257,6 +269,7 @@ function retreatUnit(w: WorldState, u: Unit): void {
     return;
   }
   u.loc = best;
+  delete u.withdrawalTarget;delete u.departureTick;clearSpecialTravel(u);
   u.path = [];
   u.segIdx = 0;
   u.segProgress = 0;
@@ -271,7 +284,7 @@ function tickOccupation(w: WorldState, battles: Map<number, Sides>): void {
     if (!s) { w.occupancyTimer[p] = 0; w.occupierCandidate[p] = -1; continue; }
     // Battle resolution can destroy or retreat units before occupation is evaluated.
     const defendersPresent = s.defenders.some(u => !u.destroyed && u.loc === p);
-    const survivingAttackers = s.attackers.filter(u => !u.destroyed && !u.encircled && u.loc === p && atWar(w, u.owner, ctrl));
+    const survivingAttackers = s.attackers.filter(u => !u.destroyed && !u.encircled && !isWithdrawing(u) && u.loc === p && atWar(w, u.owner, ctrl));
     const attackersPresent = survivingAttackers.length > 0;
     if (defendersPresent || !attackersPresent) {
       w.occupancyTimer[p] = 0;
@@ -312,7 +325,7 @@ function tickOccupation(w: WorldState, battles: Map<number, Sides>): void {
   }
 }
 
-function tickAttrition(w: WorldState, battles: Map<number, Sides>, engagedUnitIds: ReadonlySet<number>, activeBattles: ReadonlySet<number>): void {
+function tickAttrition(w: WorldState, battles: Map<number, Sides>, engagedUnitIds: ReadonlySet<number>, activeBattles: ReadonlySet<number>,earlierEngaged:ReadonlySet<number>=new Set()): void {
   for (const u of w.units) {
     if (u.destroyed) continue;
     // 実戦闘=攻撃側が存在する場合のみ（防衛のみのエントリは戦闘扱いにしない）
@@ -320,7 +333,7 @@ function tickAttrition(w: WorldState, battles: Map<number, Sides>, engagedUnitId
     // Attackers occupying an undefended tile retain the legacy behavior.
     // During an actual fight, only selected frontline divisions are engaged:
     // co-located reserves can recover organization without moving.
-    const inBattle = contested && (!activeBattles.has(u.loc) || engagedUnitIds.has(u.id));
+    const inBattle = earlierEngaged.has(u.id)||(contested && (!activeBattles.has(u.loc) || engagedUnitIds.has(u.id)));
     // 補給途絶による包囲判定（phase2-fronts-logistics）: eff≈0かつ周囲に自領なし→包囲
     if (!u.encircled && !inBattle) {
       const eff = effectiveSupply(w, u);
@@ -351,7 +364,7 @@ function tickAttrition(w: WorldState, battles: Map<number, Sides>, engagedUnitId
       // 補充は日次の組織回復・損耗処理後に優先度順で適用する。
     }
   }
-  reinforceIdleUnits(w,new Set([...battles].filter(([,s])=>s.attackers.length>0).map(([p])=>p)),engagedUnitIds);
+  reinforceIdleUnits(w,new Set([...battles].filter(([,s])=>s.attackers.length>0).map(([p])=>p)),engagedUnitIds,earlierEngaged);
   // 破壊済みユニットの除去（ID順維持 → 決定論）
   for (let i = w.units.length - 1; i >= 0; i--) {
     if (w.units[i].destroyed) {
@@ -363,6 +376,62 @@ function tickAttrition(w: WorldState, battles: Map<number, Sides>, engagedUnitId
   }
 }
 
+/** Keep start/end alerts and the authoritative current battle set in sync. */
+function syncBattlePresence(w:WorldState,battles:Map<number,Sides>):Set<number>{
+  // 戦闘開始/終了アラート
+  const nowActive = new Set<number>();
+  for (const [prov, s] of battles) {
+    if (s.attackers.length > 0 && s.defenders.length > 0) nowActive.add(prov);
+  }
+  for (const prov of nowActive) {
+    if (!w.runtime.activeBattles.has(prov)) {
+      addAlert(w, {
+        kind: 'battleStarted', priority: 6, msgKey: 'alert.battleStarted',
+        params: { province: w.prov.nameJa[prov] || w.prov.nameEn[prov] },
+        province: prov,
+      });
+    }
+  }
+  for (const prov of w.runtime.activeBattles) {
+    if (!nowActive.has(prov)) {
+      addAlert(w, {
+        kind: 'battleEnded', priority: 3, msgKey: 'alert.battleEnded',
+        params: { province: w.prov.nameJa[prov] || w.prov.nameEn[prov] },
+        province: prov,
+      });
+    }
+  }
+  w.runtime.activeBattles = nowActive;
+
+  return nowActive;
+}
+/** Resolve one committed hour. Occupation and forced retreat now use the
+ * hourly boundary; replenishment, attrition and readiness remain daily. */
+export function resolveHourlyCombat(w:WorldState):void{
+  const hour=w.hourOfDay??0;
+  if(hour<1||hour>23||!Number.isInteger(hour))throw new Error('invalid hourly combat boundary');
+  const battles=gatherBattles(w),active=syncBattlePresence(w,battles);
+  // Undefended hostile arrivals still need occupation even with no battle.
+  // Recompute derived supply for a contested hour; do not depend on a
+  // previous snapshot's unit capacity allocation after moving or loading.
+  if(active.size)recomputeSupply(w);
+  const engaged=new Set(w.subdayEngaged??[]);
+  const key='hour:'+w.tick+':'+hour;
+  for(const p of [...active].sort((a,b)=>a-b))resolveBattle(w,p,battles.get(p)!,engaged,1/24,key,true);
+  w.subdayEngaged=[...engaged].sort((a,b)=>a-b);
+  // Occupation uses post-loss presence, including retreating defenders.
+  tickOccupation(w,gatherBattles(w));
+  const after=syncBattlePresence(w,gatherBattles(w));
+  // An uncontested friendly arrival may resume next hour. Contested units
+  // remain at the boundary; withdrawing units may start their retreat.
+  const byId=new Map(w.units.map(u=>[u.id,u]));
+  w.subdayBoundary=(w.subdayBoundary??[]).filter(id=>{
+    const u=byId.get(id);
+    return !!u&&!u.destroyed&&!isWithdrawing(u)&&
+      (after.has(u.loc)||atWar(w,u.owner,w.prov.controller[u.loc]));
+  });
+}
+
 export function registerCombatSystems(): void {
   registerSystem({
     name: 'combat',
@@ -371,45 +440,26 @@ export function registerCombatSystems(): void {
       // Capture the locations before path movement: both travel and retreat
       // invalidate prepared defenses at the end of this combat day.
       const initialLocations = new Map(w.units.filter(u=>!u.destroyed).map(u=>[u.id,u.loc]));
-      const travelling=new Set(w.units.filter(u=>!u.destroyed&&u.path.length>0).map(u=>u.id));
+      const travelling=new Set([...(w.subdayTravelled??[]),...w.units.filter(u=>!u.destroyed&&u.path.length>0).map(u=>u.id)]);
       // 1) 移動進行 → 到着ユニットが戦闘/占領の対象になる
       tickMovement(w);
       const battles = gatherBattles(w);
-      // 戦闘開始/終了アラート
-      const nowActive = new Set<number>();
-      for (const [prov, s] of battles) {
-        if (s.attackers.length > 0 && s.defenders.length > 0) nowActive.add(prov);
-      }
-      for (const prov of nowActive) {
-        if (!w.runtime.activeBattles.has(prov)) {
-          addAlert(w, {
-            kind: 'battleStarted', priority: 6, msgKey: 'alert.battleStarted',
-            params: { province: w.prov.nameJa[prov] || w.prov.nameEn[prov] },
-            province: prov,
-          });
-        }
-      }
-      for (const prov of w.runtime.activeBattles) {
-        if (!nowActive.has(prov)) {
-          addAlert(w, {
-            kind: 'battleEnded', priority: 3, msgKey: 'alert.battleEnded',
-            params: { province: w.prov.nameJa[prov] || w.prov.nameEn[prov] },
-            province: prov,
-          });
-        }
-      }
-      w.runtime.activeBattles = nowActive;
+      const nowActive=syncBattlePresence(w,battles);
       // 2) 戦闘解決（ID順・決定論）
       const provKeys = [...nowActive].sort((a, b) => a - b);
       const engagedUnitIds=new Set<number>();
+      const hours=w.hourOfDay??0;
+      const remaining=(24-hours)/24;
+      const earlierEngaged=new Set(w.subdayEngaged??[]);
       for (const prov of provKeys) {
         const s = battles.get(prov);
         if (s && s.attackers.length > 0 && s.defenders.length > 0)
-          resolveBattle(w, prov, s, engagedUnitIds);
+          resolveBattle(w, prov, s, engagedUnitIds,remaining,hours?'hour:'+String(w.tick-1)+':'+String(hours+1)+'-24':undefined,hours>0);
       }
       // 3) 占領タイマ → 4) 損耗・回復 → 5) 破壊済み除去 → 6) 併合判定（phase2-fronts-logistics）
       tickOccupation(w, battles);
-      tickAttrition(w, battles, engagedUnitIds, nowActive);
+      tickAttrition(w, battles, engagedUnitIds, nowActive,earlierEngaged);
+      for(const id of w.subdayTravelled??[])travelling.add(id);
       for(const u of w.units)if(initialLocations.get(u.id)!==u.loc)travelling.add(u.id);
       advanceBattlePreparedness(w,travelling,nowActive);
       for (const c of checkAnnexation(w)) {
