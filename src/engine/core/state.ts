@@ -25,6 +25,8 @@ export interface Unit {
   segIdx: number;
   segProgress: number; // 現在セグメントの進捗日数
   segDays: number; // 現在セグメントの所要日数（0=移動していない）
+  travelMode?:'paced'|'redeploy'; // 特殊陸上移動
+  travelSpeedCap?:number; // 同速行軍の最大速度倍率
   withdrawalTarget?:number; // 手動撤退
   departureTick?:number; // 同時到着計画: この日付までは出発しない
   manpower: number;

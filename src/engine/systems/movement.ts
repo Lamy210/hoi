@@ -9,6 +9,11 @@ import { weatherMoveMod } from './weather';
 import { activeTreatyBetween, isAllied } from '../diplomacy/treaties';
 
 const KM_PER_DEG_LAT = 111.19;
+/** Abstract infrastructure transport, not a modeled railway network. */
+export const REDEPLOY_SPEED_MULTIPLIER=3;
+export const REDEPLOY_MIN_INFRA=3;
+export const REDEPLOY_ORG_COST=20;
+export function clearSpecialTravel(u:Unit):void{delete u.travelMode;delete u.travelSpeedCap;}
 
 export function speedKmDay(infra: number): number {
   return 60 + 28 * infra;
@@ -22,7 +27,9 @@ export function supplySpeedMod(eff: number): number {
 export function segmentDays(w: WorldState, from: number, to: number, unit?: Unit): number {
   const e = getEdge(w, from, to);
   if (!e) return Infinity;
-  const speed = speedKmDay(w.prov.infra[from]) * supplySpeedMod(w.runtime.supplyEff[from]) * weatherMoveMod(w, from) * (unit ? unitSpeedMultiplier(w,unit) : 1);
+  const base=unit?unitSpeedMultiplier(w,unit):1;
+  const multiplier=unit?.travelMode==='paced'?Math.min(base,unit.travelSpeedCap??base):unit?.travelMode==='redeploy'?base*REDEPLOY_SPEED_MULTIPLIER:base;
+  const speed = speedKmDay(w.prov.infra[from]) * supplySpeedMod(w.runtime.supplyEff[from]) * weatherMoveMod(w, from) * multiplier;
   return e.km / speed;
 }
 
@@ -52,7 +59,9 @@ export function findPath(
   country: number,
   allowHostile = true,
   landOnly = false,
+  ownInfraMin=0,
 ): number[] | null {
+  if(ownInfraMin>0&&(w.prov.controller[from]!==country||w.prov.infra[from]<ownInfraMin||w.prov.controller[to]!==country||w.prov.infra[to]<ownInfraMin))return null;
   if (from === to) return [from];
   const n = w.prov.count;
   const g = new Array<number>(n).fill(Infinity);
@@ -61,7 +70,7 @@ export function findPath(
   const open: number[] = [from];
   const inOpen = new Array<boolean>(n).fill(false);
   const closed = new Array<boolean>(n).fill(false);
-  const passable = (p: number): boolean => canEnterProvince(w,p,country,allowHostile);
+  const passable = (p: number): boolean => canEnterProvince(w,p,country,allowHostile)&&(!ownInfraMin||(w.prov.controller[p]===country&&w.prov.infra[p]>=ownInfraMin));
   const h = (p: number): number => {
     return bakedDistanceKm(
       w.prov.cx[p], w.prov.cy[p], w.prov.cosLat[p],
@@ -160,6 +169,10 @@ const MOVEMENT_EPSILON=1e-10;
 export function advanceMovementSlice(w:WorldState,u:Unit,budgetDays:number,dayTick=w.tick):{usedDays:number;combatBoundary:boolean}{
   if(!Number.isFinite(budgetDays)||budgetDays<0||budgetDays>1)throw new Error('invalid movement time budget');
   let remaining=budgetDays,combatBoundary=false;
+  if(u.travelMode!==undefined){
+    const invalid=!u.path.length||u.destroyed||u.encircled||w.wars.some(x=>x.status!=='ended'&&(x.aggressor===u.owner||x.defender===u.owner))||u.path.slice(u.segIdx).some(p=>!canEnterProvince(w,p,u.owner,false)||(u.travelMode==='redeploy'&&(w.prov.controller[p]!==u.owner||w.prov.infra[p]<REDEPLOY_MIN_INFRA)));
+    if(invalid){clearSpecialTravel(u);u.path=[];u.segIdx=0;u.segProgress=0;u.segDays=0;return {usedDays:0,combatBoundary:false};}
+  }
   const withdrawing=isWithdrawing(u);
   if(u.withdrawalTarget!==undefined&&(!withdrawing||u.destroyed||u.encircled||!safeWithdrawalDestination(w,u,u.withdrawalTarget))){
     delete u.withdrawalTarget;u.path=[];u.segIdx=0;u.segProgress=0;u.segDays=0;
@@ -187,7 +200,7 @@ export function advanceMovementSlice(w:WorldState,u:Unit,budgetDays:number,dayTi
     if(needed>remaining+MOVEMENT_EPSILON){u.segProgress+=remaining;remaining=0;break;}
     remaining=Math.max(0,remaining-needed);
     u.loc=to;u.segIdx++;u.segProgress=0;
-    if(u.segIdx>=u.path.length-1){u.path=[];u.segDays=0;delete u.withdrawalTarget;}
+    if(u.segIdx>=u.path.length-1){u.path=[];u.segDays=0;delete u.withdrawalTarget;clearSpecialTravel(u);}
     else u.segDays=segmentDays(w,u.path[u.segIdx],u.path[u.segIdx+1],u);
     if(!peaceful){combatBoundary=true;break;}
     if(u.path.length&&!isPeacefulMovementEdge(w,u.owner,u.loc,u.path[u.segIdx+1]))break;
