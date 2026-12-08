@@ -30,6 +30,8 @@ jobs:
       - run: npm run typecheck
       - run: npm test
       - run: npm run build
+      # Reference-only deterministic balance smoke; not a live-game release gate.
+      - run: npm run balance -- --days 180
       # Synthetic max-sized garrison workload; a smoke run, not an SLO benchmark.
       - run: npm run bench -- --iterations 2 --warmup 1 --format json
       - run: npm run bench:tick
@@ -93,6 +95,7 @@ jobs:
       - run: npx openspec validate atomic-map-front-formation --strict
       - run: npx openspec validate edit-existing-map-fronts --strict
       - run: npx openspec validate integrated-grand-strategy-foundations --strict
+      - run: npx openspec validate unify-grand-strategy-runtime --strict
       - run: npx openspec validate tank-aircraft-designer-combined-arms-rd --strict
       - name: Upload verified production build
         if: github.ref == 'refs/heads/main' && github.event_name != 'pull_request'

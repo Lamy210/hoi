@@ -15,6 +15,7 @@
     "bench": "tsx tools/bench.ts",
     "bench:tick": "tsx tools/tickTransactionBench.ts",
     "bench:tick:large": "tsx tools/largeWorldTickBench.ts",
+    "balance": "tsx tools/balance.ts",
     "pipeline": "node tools/pipeline/build-scenario.mjs"
   },
   "dependencies": {
